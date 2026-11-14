@@ -1,0 +1,52 @@
+import { useStore } from '../store'
+import { peso, fmtDateTime } from '../utils'
+import { StatusBadge, Empty, PageHeader } from '../components/ui'
+
+export default function MyOrders() {
+  const { state, dispatch, user } = useStore()
+  const mine = state.orders.filter((o) => o.customerId === user.id)
+
+  return (
+    <>
+      <PageHeader title="My Orders" subtitle="Track your pet supply orders." />
+      {mine.length === 0 ? (
+        <Empty>You have not placed any orders yet.</Empty>
+      ) : (
+        <div className="stack">
+          {mine.map((o) => (
+            <div className="card" key={o.id}>
+              <div className="card-head">
+                <div>
+                  <strong>#{o.id}</strong>
+                  <span className="muted small"> · {fmtDateTime(o.createdAt)}</span>
+                </div>
+                <StatusBadge status={o.status} />
+              </div>
+              <ul className="items">
+                {o.items.map((i) => (
+                  <li key={i.productId}>
+                    {i.qty} × {i.name} <span className="muted">{peso(i.price * i.qty)}</span>
+                  </li>
+                ))}
+              </ul>
+              <div className="small muted">
+                {o.fulfillment === 'delivery' ? `Delivery to: ${o.address}` : 'Store pickup'} · {o.payment}
+              </div>
+              <div className="card-foot">
+                <strong>Total {peso(o.total)}</strong>
+                {o.status === 'Pending' && (
+                  <button
+                    className="btn small danger"
+                    onClick={() => dispatch({ type: 'SET_ORDER_STATUS', id: o.id, status: 'Cancelled' })}
+                  >
+                    Cancel order
+                  </button>
+                )}
+              </div>
+            </div>
+          ))}
+        </div>
+      )}
+    </>
+  )
+}
