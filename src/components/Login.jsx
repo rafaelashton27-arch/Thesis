@@ -1,36 +1,57 @@
 import { useState } from 'react'
 import { useStore } from '../store'
+import { FieldError } from './ui'
+import { LIMITS, clean, isValid, nameError, emailError, newPasswordError } from '../validation'
 
 export default function Login() {
   const { signIn, signUp, error: storeError } = useStore()
   const [mode, setMode] = useState('login')
-  const [form, setForm] = useState({ name: '', email: '', password: '' })
+  const [form, setForm] = useState({ name: '', email: '', password: '', confirm: '' })
+  const [errors, setErrors] = useState({})
   const [error, setError] = useState('')
   const [info, setInfo] = useState('')
   const [busy, setBusy] = useState(false)
 
-  const set = (k, v) => setForm((f) => ({ ...f, [k]: v }))
+  const set = (k, v) => {
+    setForm((f) => ({ ...f, [k]: v }))
+    setErrors((x) => ({ ...x, [k]: '' }))
+  }
+
+  const switchMode = (m) => {
+    setMode(m)
+    setErrors({})
+    setError('')
+    setInfo('')
+    setForm((f) => ({ ...f, password: '', confirm: '' }))
+  }
 
   const submit = async (e) => {
     e.preventDefault()
     setError('')
     setInfo('')
     const email = form.email.trim().toLowerCase()
-    if (!email || !form.password) return setError('Enter your email and password.')
-
-    if (mode === 'register' && (!form.name.trim() || form.password.length < 6))
-      return setError('Enter your name. Password must be at least 6 characters.')
+    const found =
+      mode === 'login'
+        ? { email: emailError(email), password: form.password ? '' : 'Enter your password.' }
+        : {
+            name: nameError(form.name),
+            email: emailError(email),
+            password: newPasswordError(form.password),
+            confirm: form.confirm === form.password ? '' : 'Passwords do not match.',
+          }
+    setErrors(found)
+    if (!isValid(found)) return
 
     setBusy(true)
     if (mode === 'login') {
       const res = await signIn(email, form.password)
       if (res.error) setError(res.error)
     } else {
-      const res = await signUp(form.name.trim(), email, form.password)
+      const res = await signUp(clean(form.name), email, form.password)
       if (res.error) setError(res.error)
       else if (res.needsConfirm) {
+        switchMode('login')
         setInfo('Account created! Check your email to confirm it, then log in.')
-        setMode('login')
       }
     }
     setBusy(false)
@@ -45,29 +66,39 @@ export default function Login() {
         </p>
 
         <div className="tabs">
-          <button className={mode === 'login' ? 'active' : ''} onClick={() => setMode('login')} type="button">
+          <button className={mode === 'login' ? 'active' : ''} onClick={() => switchMode('login')} type="button">
             Log in
           </button>
-          <button className={mode === 'register' ? 'active' : ''} onClick={() => setMode('register')} type="button">
+          <button className={mode === 'register' ? 'active' : ''} onClick={() => switchMode('register')} type="button">
             Sign up
           </button>
         </div>
 
-        <form onSubmit={submit} className="form">
+        <form onSubmit={submit} className="form" noValidate>
           {mode === 'register' && (
             <label>
               Full name
-              <input value={form.name} onChange={(e) => set('name', e.target.value)} />
+              <input value={form.name} maxLength={LIMITS.nameMax} onChange={(e) => set('name', e.target.value)} />
+              <FieldError>{errors.name}</FieldError>
             </label>
           )}
           <label>
             Email
-            <input type="email" value={form.email} onChange={(e) => set('email', e.target.value)} />
+            <input type="email" value={form.email} maxLength={254} onChange={(e) => set('email', e.target.value)} />
+            <FieldError>{errors.email}</FieldError>
           </label>
           <label>
             Password
             <input type="password" value={form.password} onChange={(e) => set('password', e.target.value)} />
+            <FieldError>{errors.password}</FieldError>
           </label>
+          {mode === 'register' && (
+            <label>
+              Confirm password
+              <input type="password" value={form.confirm} onChange={(e) => set('confirm', e.target.value)} />
+              <FieldError>{errors.confirm}</FieldError>
+            </label>
+          )}
           {(error || storeError) && <div className="alert bad">{error || storeError}</div>}
           {info && <div className="alert ok">{info}</div>}
           <button className="btn primary" type="submit" disabled={busy}>

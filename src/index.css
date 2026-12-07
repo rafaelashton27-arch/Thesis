@@ -176,3 +176,5 @@ tr:last-child td { border-bottom: 0; }
   .topbar { padding: 10px 14px; }
   .topbar-right .live { display: none; }
 }
+
+.field-error { display: block; color: #b42318; font-size: 12px; font-weight: 500; margin-top: 4px; }

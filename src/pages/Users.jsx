@@ -35,7 +35,11 @@ export default function Users() {
                   ) : (
                     <select
                       value={u.role}
-                      onChange={(e) => dispatch({ type: 'SET_USER_ROLE', id: u.id, role: e.target.value })}
+                      onChange={(e) => {
+                        const role = e.target.value
+                        if (confirm(`Change ${u.name}'s role to ${role}?`))
+                          dispatch({ type: 'SET_USER_ROLE', id: u.id, role })
+                      }}
                     >
                       <option value="customer">Customer</option>
                       <option value="staff">Staff</option>

@@ -1,8 +1,10 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { useStore } from '../store'
 import { SERVICES, VETS, SLOTS, PET_TYPES } from '../data/seed'
-import { todayISO, fmtDate, uid, peso } from '../utils'
-import { StatusBadge, Empty, PageHeader } from '../components/ui'
+import { todayISO, dateISO, fmtDate, peso } from '../utils'
+import { StatusBadge, Empty, PageHeader, FieldError } from '../components/ui'
+import { supabase } from '../supabaseClient'
+import { LIMITS, clean, isValid, bookingErrors, slotPassed } from '../validation'
 
 export default function Booking() {
   const { state, dispatch, user } = useStore()
@@ -17,9 +19,29 @@ export default function Booking() {
   })
   const [msg, setMsg] = useState(null)
 
-  const set = (k, v) => setForm((f) => ({ ...f, [k]: v, ...(k === 'date' || k === 'vet' ? { time: '' } : {}) }))
+  const [errors, setErrors] = useState({})
+  const [busy, setBusy] = useState(false)
+  const [booked, setBooked] = useState([]) // times taken by any customer
+
+  const set = (k, v) => {
+    setForm((f) => ({ ...f, [k]: v, ...(k === 'date' || k === 'vet' ? { time: '' } : {}) }))
+    setErrors((x) => ({ ...x, [k]: '' }))
+  }
+
+  useEffect(() => {
+    let active = true
+    setBooked([])
+    if (!form.date) return
+    supabase.rpc('booked_slots', { p_vet: form.vet, p_date: form.date }).then(({ data }) => {
+      if (active && data) setBooked(data)
+    })
+    return () => {
+      active = false
+    }
+  }, [form.vet, form.date, state.appointments])
 
   const isTaken = (time) =>
+    booked.includes(time) ||
     state.appointments.some(
       (a) => a.date === form.date && a.time === time && a.vet === form.vet && a.status !== 'Cancelled'
     )
@@ -28,24 +50,28 @@ export default function Booking() {
 
   const submit = async (e) => {
     e.preventDefault()
+    if (busy) return
     setMsg(null)
-    if (!form.petName.trim()) return setMsg({ type: 'bad', text: "Please enter your pet's name." })
-    if (!form.time) return setMsg({ type: 'bad', text: 'Please choose a time slot.' })
-    if (form.date < todayISO()) return setMsg({ type: 'bad', text: 'Please choose today or a future date.' })
-    if (isTaken(form.time)) return setMsg({ type: 'bad', text: 'That slot was just taken. Pick another time.' })
+    const found = bookingErrors(form)
+    if (!found.time && isTaken(form.time)) found.time = 'That slot was just taken. Pick another time.'
+    setErrors(found)
+    if (!isValid(found)) return
+
+    setBusy(true)
 
     const res = await dispatch({
       type: 'BOOK',
       appointment: {
-        petName: form.petName.trim(),
+        petName: clean(form.petName),
         petType: form.petType,
         service: form.service,
         vet: form.vet,
         date: form.date,
         time: form.time,
-        notes: form.notes.trim(),
+        notes: clean(form.notes),
       },
     })
+    setBusy(false)
     if (res.error) return setMsg({ type: 'bad', text: res.error })
     setMsg({ type: 'ok', text: `Appointment ${res.id} submitted. Clinic staff will confirm it shortly.` })
     setForm((f) => ({ ...f, petName: '', notes: '', time: '' }))
@@ -58,11 +84,16 @@ export default function Booking() {
       <PageHeader title="Book a Vet Appointment" subtitle="Pick a service, a veterinarian and an open time slot." />
 
       <div className="grid two">
-        <form className="card form" onSubmit={submit}>
+        <form className="card form" onSubmit={submit} noValidate>
           <div className="row">
             <label>
               Pet name
-              <input value={form.petName} onChange={(e) => set('petName', e.target.value)} />
+              <input
+                value={form.petName}
+                maxLength={LIMITS.petNameMax}
+                onChange={(e) => set('petName', e.target.value)}
+              />
+              <FieldError>{errors.petName}</FieldError>
             </label>
             <label>
               Pet type
@@ -95,7 +126,14 @@ export default function Booking() {
             </label>
             <label>
               Date
-              <input type="date" min={todayISO()} value={form.date} onChange={(e) => set('date', e.target.value)} />
+              <input
+                type="date"
+                min={todayISO()}
+                max={dateISO(LIMITS.bookingDaysAhead)}
+                value={form.date}
+                onChange={(e) => set('date', e.target.value)}
+              />
+              <FieldError>{errors.date}</FieldError>
             </label>
           </div>
 
@@ -104,30 +142,41 @@ export default function Booking() {
             <div className="slots">
               {SLOTS.map((t) => {
                 const taken = isTaken(t)
+                const passed = form.date ? slotPassed(form.date, t) : false
                 return (
                   <button
                     type="button"
                     key={t}
-                    disabled={taken}
+                    disabled={taken || passed}
                     className={`slot ${form.time === t ? 'selected' : ''}`}
                     onClick={() => set('time', t)}
                   >
                     {t}
-                    {taken && <small>booked</small>}
+                    {taken ? <small>booked</small> : passed && <small>passed</small>}
                   </button>
                 )
               })}
             </div>
+            <FieldError>{errors.time}</FieldError>
           </div>
 
           <label>
             Notes (optional)
-            <textarea rows={2} value={form.notes} onChange={(e) => set('notes', e.target.value)} />
+            <textarea
+              rows={2}
+              value={form.notes}
+              maxLength={LIMITS.notesMax}
+              onChange={(e) => set('notes', e.target.value)}
+            />
+            <span className="muted small">
+              {form.notes.length}/{LIMITS.notesMax}
+            </span>
+            <FieldError>{errors.notes}</FieldError>
           </label>
 
           {msg && <div className={`alert ${msg.type}`}>{msg.text}</div>}
-          <button className="btn primary" type="submit">
-            Book appointment
+          <button className="btn primary" type="submit" disabled={busy}>
+            {busy ? 'Booking...' : 'Book appointment'}
           </button>
         </form>
 
@@ -155,7 +204,10 @@ export default function Booking() {
                     {(a.status === 'Pending' || a.status === 'Confirmed') && (
                       <button
                         className="btn small danger"
-                        onClick={() => dispatch({ type: 'SET_APPT_STATUS', id: a.id, status: 'Cancelled' })}
+                        onClick={() =>
+                          confirm(`Cancel the appointment for ${a.petName}?`) &&
+                          dispatch({ type: 'SET_APPT_STATUS', id: a.id, status: 'Cancelled' })
+                        }
                       >
                         Cancel
                       </button>

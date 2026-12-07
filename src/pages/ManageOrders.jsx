@@ -2,11 +2,7 @@ import { useState } from 'react'
 import { useStore } from '../store'
 import { peso, fmtDateTime } from '../utils'
 import { StatusBadge, Empty, PageHeader } from '../components/ui'
-
-const FLOW = {
-  pickup: ['Pending', 'Preparing', 'Ready for Pickup', 'Completed', 'Cancelled'],
-  delivery: ['Pending', 'Preparing', 'Out for Delivery', 'Completed', 'Cancelled'],
-}
+import { nextOrderStatuses } from '../validation'
 
 export default function ManageOrders() {
   const { state, dispatch } = useStore()
@@ -69,9 +65,14 @@ export default function ManageOrders() {
                   <td>
                     <select
                       value={o.status}
-                      onChange={(e) => dispatch({ type: 'SET_ORDER_STATUS', id: o.id, status: e.target.value })}
+                      disabled={nextOrderStatuses(o).length === 0}
+                      onChange={(e) => {
+                        const status = e.target.value
+                        if (status === 'Cancelled' && !confirm(`Cancel order ${o.id}?`)) return
+                        dispatch({ type: 'SET_ORDER_STATUS', id: o.id, status })
+                      }}
                     >
-                      {FLOW[o.fulfillment].map((s) => (
+                      {[o.status, ...nextOrderStatuses(o)].map((s) => (
                         <option key={s}>{s}</option>
                       ))}
                     </select>

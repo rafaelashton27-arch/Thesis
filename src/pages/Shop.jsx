@@ -1,8 +1,9 @@
 import { useState } from 'react'
 import { useStore } from '../store'
 import { CATEGORIES, DELIVERY_FEE } from '../data/seed'
-import { peso, uid } from '../utils'
-import { StockBadge, PageHeader } from '../components/ui'
+import { peso } from '../utils'
+import { StockBadge, PageHeader, FieldError } from '../components/ui'
+import { LIMITS, clean, isValid, contactError, addressError, normalizeContact } from '../validation'
 
 export default function Shop({ cart, setCart, goToOrders }) {
   const { state, dispatch, user } = useStore()
@@ -11,7 +12,16 @@ export default function Shop({ cart, setCart, goToOrders }) {
   const [checkout, setCheckout] = useState({ fulfillment: 'pickup', address: '', contact: '', payment: 'Pay at store' })
   const [msg, setMsg] = useState(null)
 
-  const setC = (k, v) => setCheckout((c) => ({ ...c, [k]: v }))
+  const [errors, setErrors] = useState({})
+  const [busy, setBusy] = useState(false)
+
+  const setC = (k, v) => {
+    setCheckout((c) => ({ ...c, [k]: v }))
+    setErrors((x) => ({ ...x, [k]: '' }))
+  }
+
+  // use the live price, in case the admin changed it after the item was added
+  const priceOf = (i) => state.products.find((p) => p.id === i.productId)?.price ?? i.price
 
   const products = state.products.filter(
     (p) =>
@@ -39,16 +49,20 @@ export default function Shop({ cart, setCart, goToOrders }) {
     )
   }
 
-  const subtotal = cart.reduce((n, i) => n + i.price * i.qty, 0)
+  const subtotal = cart.reduce((n, i) => n + priceOf(i) * i.qty, 0)
   const fee = checkout.fulfillment === 'delivery' && cart.length ? DELIVERY_FEE : 0
   const total = subtotal + fee
 
   const placeOrder = async () => {
+    if (busy) return
     setMsg(null)
     if (cart.length === 0) return setMsg({ type: 'bad', text: 'Your cart is empty.' })
-    if (!checkout.contact.trim()) return setMsg({ type: 'bad', text: 'Please enter a contact number.' })
-    if (checkout.fulfillment === 'delivery' && !checkout.address.trim())
-      return setMsg({ type: 'bad', text: 'Please enter a delivery address.' })
+    const found = {
+      contact: contactError(checkout.contact),
+      address: checkout.fulfillment === 'delivery' ? addressError(checkout.address) : '',
+    }
+    setErrors(found)
+    if (!isValid(found)) return
 
     // Re-check live stock right before ordering (it may have changed in another tab).
     const short = cart.find((i) => {
@@ -64,16 +78,18 @@ export default function Shop({ cart, setCart, goToOrders }) {
     }
 
     // The database re-checks stock and prices and deducts stock in one safe step.
+    setBusy(true)
     const res = await dispatch({
       type: 'PLACE_ORDER',
       order: {
         items: cart,
         fulfillment: checkout.fulfillment,
-        address: checkout.fulfillment === 'delivery' ? checkout.address.trim() : '',
-        contact: checkout.contact.trim(),
+        address: checkout.fulfillment === 'delivery' ? clean(checkout.address) : '',
+        contact: normalizeContact(checkout.contact),
         payment: checkout.payment,
       },
     })
+    setBusy(false)
     if (res.error) return setMsg({ type: 'bad', text: res.error })
     setCart([])
     setCheckout({ fulfillment: 'pickup', address: '', contact: '', payment: 'Pay at store' })
@@ -134,12 +150,17 @@ export default function Shop({ cart, setCart, goToOrders }) {
                 <div className="list-item" key={i.productId}>
                   <div>
                     <div>{i.name}</div>
-                    <div className="small muted">{peso(i.price)} each</div>
+                    <div className="small muted">{peso(priceOf(i))} each</div>
                   </div>
                   <div className="qty">
                     <button onClick={() => change(i.productId, -1)}>−</button>
                     <span>{i.qty}</span>
-                    <button onClick={() => change(i.productId, 1)}>+</button>
+                    <button
+                      onClick={() => change(i.productId, 1)}
+                      disabled={i.qty >= (state.products.find((p) => p.id === i.productId)?.stock ?? 0)}
+                    >
+                      +
+                    </button>
                   </div>
                 </div>
               ))}
@@ -168,12 +189,27 @@ export default function Shop({ cart, setCart, goToOrders }) {
             {checkout.fulfillment === 'delivery' && (
               <label>
                 Delivery address
-                <textarea rows={2} value={checkout.address} onChange={(e) => setC('address', e.target.value)} />
+                <textarea
+                  rows={2}
+                  value={checkout.address}
+                  maxLength={LIMITS.addressMax}
+                  placeholder="House no., street, barangay, city"
+                  onChange={(e) => setC('address', e.target.value)}
+                />
+                <FieldError>{errors.address}</FieldError>
               </label>
             )}
             <label>
               Contact number
-              <input value={checkout.contact} onChange={(e) => setC('contact', e.target.value)} />
+              <input
+                type="tel"
+                inputMode="tel"
+                maxLength={17}
+                placeholder="0917 123 4567"
+                value={checkout.contact}
+                onChange={(e) => setC('contact', e.target.value.replace(/[^\d+ ()-]/g, ''))}
+              />
+              <FieldError>{errors.contact}</FieldError>
             </label>
             <label>
               Payment
@@ -211,8 +247,8 @@ export default function Shop({ cart, setCart, goToOrders }) {
                 )}
               </div>
             )}
-            <button className="btn primary" onClick={placeOrder}>
-              Place order
+            <button className="btn primary" onClick={placeOrder} disabled={busy || cart.length === 0}>
+              {busy ? 'Placing order...' : 'Place order'}
             </button>
           </div>
         </aside>

@@ -1,8 +1,9 @@
 import { useState } from 'react'
 import { useStore } from '../store'
 import { CATEGORIES } from '../data/seed'
-import { peso, uid, stockStatus } from '../utils'
-import { StockBadge, PageHeader } from '../components/ui'
+import { peso, stockStatus } from '../utils'
+import { StockBadge, PageHeader, FieldError } from '../components/ui'
+import { LIMITS, clean, isValid, productErrors } from '../validation'
 
 const EMPTY = { name: '', category: CATEGORIES[0], price: '', stock: '', reorderLevel: '5' }
 
@@ -12,30 +13,44 @@ export default function Stock() {
   const [editing, setEditing] = useState(null) // null | product-like object
   const [error, setError] = useState('')
   const [onlyLow, setOnlyLow] = useState(false)
+  const [errors, setErrors] = useState({})
+  const [busy, setBusy] = useState(false)
+
+  // open (or close, with null) the form without old error messages
+  const openForm = (product) => {
+    setEditing(product)
+    setErrors({})
+    setError('')
+  }
+  const change = (k, v) => {
+    setEditing((x) => ({ ...x, [k]: v }))
+    setErrors((x) => ({ ...x, [k]: '' }))
+  }
 
   const rows = state.products.filter((p) => !onlyLow || stockStatus(p) !== 'in')
 
   const save = async (e) => {
     e.preventDefault()
-    const price = Number(editing.price)
-    const stock = Number(editing.stock)
-    const reorderLevel = Number(editing.reorderLevel)
-    if (!editing.name.trim() || !(price > 0) || !(stock >= 0) || !(reorderLevel >= 0))
-      return setError('Enter a name, a price above 0, and valid stock numbers.')
+    if (busy) return
+    setError('')
+    const found = productErrors(editing, state.products)
+    setErrors(found)
+    if (!isValid(found)) return
+    setBusy(true)
     const res = await dispatch({
       type: 'SAVE_PRODUCT',
       product: {
         id: editing.id,
-        name: editing.name.trim(),
+        name: clean(editing.name),
         category: editing.category,
-        price,
-        stock: Math.floor(stock),
-        reorderLevel: Math.floor(reorderLevel),
+        price: Number(editing.price),
+        stock: Number(editing.stock),
+        reorderLevel: Number(editing.reorderLevel),
       },
     })
+    setBusy(false)
     if (res.error) return setError(res.error)
-    setEditing(null)
-    setError('')
+    openForm(null)
   }
 
   return (
@@ -49,7 +64,7 @@ export default function Stock() {
             <input type="checkbox" checked={onlyLow} onChange={(e) => setOnlyLow(e.target.checked)} /> Low / out only
           </label>
           {isAdmin && (
-            <button className="btn primary" onClick={() => setEditing({ ...EMPTY })}>
+            <button className="btn primary" onClick={() => openForm({ ...EMPTY })}>
               + Add product
             </button>
           )}
@@ -57,16 +72,17 @@ export default function Stock() {
       </PageHeader>
 
       {editing && (
-        <form className="card form" onSubmit={save}>
+        <form className="card form" onSubmit={save} noValidate>
           <h2>{editing.id ? 'Edit product' : 'New product'}</h2>
           <div className="row">
             <label>
               Name
-              <input value={editing.name} onChange={(e) => setEditing({ ...editing, name: e.target.value })} />
+              <input value={editing.name} maxLength={LIMITS.productNameMax} onChange={(e) => change('name', e.target.value)} />
+              <FieldError>{errors.name}</FieldError>
             </label>
             <label>
               Category
-              <select value={editing.category} onChange={(e) => setEditing({ ...editing, category: e.target.value })}>
+              <select value={editing.category} onChange={(e) => change('category', e.target.value)}>
                 {CATEGORIES.map((c) => (
                   <option key={c}>{c}</option>
                 ))}
@@ -76,23 +92,26 @@ export default function Stock() {
           <div className="row">
             <label>
               Price (₱)
-              <input type="number" min="0" value={editing.price} onChange={(e) => setEditing({ ...editing, price: e.target.value })} />
+              <input type="number" min="0.01" step="0.01" value={editing.price} onChange={(e) => change('price', e.target.value)} />
+              <FieldError>{errors.price}</FieldError>
             </label>
             <label>
               Stock
-              <input type="number" min="0" value={editing.stock} onChange={(e) => setEditing({ ...editing, stock: e.target.value })} />
+              <input type="number" min="0" step="1" value={editing.stock} onChange={(e) => change('stock', e.target.value)} />
+              <FieldError>{errors.stock}</FieldError>
             </label>
             <label>
               Reorder level
-              <input type="number" min="0" value={editing.reorderLevel} onChange={(e) => setEditing({ ...editing, reorderLevel: e.target.value })} />
+              <input type="number" min="0" step="1" value={editing.reorderLevel} onChange={(e) => change('reorderLevel', e.target.value)} />
+              <FieldError>{errors.reorderLevel}</FieldError>
             </label>
           </div>
           {error && <div className="alert bad">{error}</div>}
           <div className="row">
-            <button className="btn primary" type="submit">
+            <button className="btn primary" type="submit" disabled={busy}>
               Save
             </button>
-            <button className="btn" type="button" onClick={() => { setEditing(null); setError('') }}>
+            <button className="btn" type="button" onClick={() => openForm(null)}>
               Cancel
             </button>
           </div>
@@ -128,7 +147,7 @@ export default function Stock() {
                 </td>
                 <td>
                   <div className="qty">
-                    <button onClick={() => dispatch({ type: 'ADJUST_STOCK', id: p.id, delta: -1 })}>−1</button>
+                    <button disabled={p.stock === 0} onClick={() => dispatch({ type: 'ADJUST_STOCK', id: p.id, delta: -1 })}>−1</button>
                     <button onClick={() => dispatch({ type: 'ADJUST_STOCK', id: p.id, delta: 1 })}>+1</button>
                     <button onClick={() => dispatch({ type: 'ADJUST_STOCK', id: p.id, delta: 10 })}>+10</button>
                   </div>
@@ -136,7 +155,7 @@ export default function Stock() {
                 {isAdmin && (
                   <td>
                     <div className="row">
-                      <button className="btn small" onClick={() => setEditing({ ...p })}>
+                      <button className="btn small" onClick={() => openForm({ ...p })}>
                         Edit
                       </button>
                       <button
