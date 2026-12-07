@@ -1,69 +1,80 @@
-# VetCare: Integrated Online System Prototype
+# VetCare: Integrated Online System (React + Supabase)
 
-A React (Vite) prototype for **An Integrated Online System for Veterinary Appointment Booking, Pet Supplies Ordering with Delivery or Pickup Option, and Real-Time Stock Checking**.
+**An Integrated Online System for Veterinary Appointment Booking, Pet Supplies Ordering with Delivery or Pickup Option, and Real-Time Stock Checking**
+
+Frontend: React (Vite). Backend: Supabase (PostgreSQL database, authentication, row level security, realtime).
+
+## One-time Supabase setup
+
+1. **Create the tables.** In Supabase open **SQL Editor → New query**, paste the whole file `supabase/schema.sql`, and click **Run**. Run it only once.
+2. **Turn off email confirmation (easier for demos).** Go to **Authentication → Sign In / Providers → Email** and switch **Confirm email** off. Otherwise every new account must click a link in an email first.
+3. **Add your key.** Open **Project Settings → API Keys**, copy the **anon / publishable** key, and paste it into the `.env` file:
+
+   ```
+   VITE_SUPABASE_URL=https://uiixvnwznswbctdbqfnh.supabase.co
+   VITE_SUPABASE_ANON_KEY=paste-your-key-here
+   ```
+
+   Never put the `service_role` key in this project. `.env` is already in `.gitignore`.
 
 ## Run it in VS Code
-
-1. Install [Node.js](https://nodejs.org) (v18 or newer).
-2. Open this folder in VS Code, then open the terminal (`Ctrl + ~`).
-3. Run:
 
 ```bash
 npm install
 npm run dev
 ```
 
-4. Open the local address shown in the terminal (usually http://localhost:5173).
+Open the address shown in the terminal (usually http://localhost:5173).
 
-## Demo accounts
+## Make your first admin
 
-| Role     | Email                 | Password     |
-| -------- | --------------------- | ------------ |
-| Admin    | admin@vetcare.ph      | admin123     |
-| Staff    | staff@vetcare.ph      | staff123     |
-| Customer | customer@vetcare.ph   | customer123  |
+1. In the app, click **Sign up** and create an account with the email you want as admin.
+2. In Supabase **SQL Editor**, run (change the email):
 
-New customers can also sign up from the login screen.
+   ```sql
+   update public.profiles set role = 'admin' where email = 'your-email@example.com';
+   ```
+
+3. Log out and log in again. The admin can now open **Users** and promote other accounts to **staff** or **admin**. Every new sign-up starts as a **customer**.
 
 ## What each role can do
 
-**Customer**
-- Book a vet appointment (service, veterinarian, date, time slot). Slots already booked for that vet are disabled.
-- Browse the pet shop with live stock, add to cart, and check out with **Store pickup** or **Delivery** (delivery needs an address and adds a flat fee).
-- Track and cancel their own orders and appointments.
+**Customer:** book vet appointments (booked slots are disabled), shop with live stock, check out with store pickup or delivery, track and cancel their own pending orders and appointments.
 
-**Staff**
-- Confirm, complete or cancel appointments.
-- Process orders (status choices differ for pickup vs delivery).
-- Monitor stock and adjust quantities (-1, +1, +10).
+**Staff:** confirm, complete or cancel appointments, process orders (pickup and delivery have different status steps), and adjust stock.
 
-**Admin**
-- Dashboard: today's appointments, pending items, open orders, low-stock count, completed sales.
-- Everything staff can do, plus add/edit/delete products and manage user accounts.
+**Admin:** dashboard with low-stock alerts and sales, add / edit / delete products, manage user roles, plus everything staff can do.
 
-## How "real-time stock" works in this prototype
+## How the backend works
 
-- Stock is deducted the moment an order is placed, and restored if the order is cancelled.
-- Checkout re-checks stock right before confirming, so nobody can order more than what is left.
-- Data is saved in the browser (`localStorage`) and synced between tabs instantly. Try it: log in as a customer in one tab and as staff in another, place an order, and watch the stock change in the staff tab.
-- Use **Reset demo data** (admin sidebar) to restore the sample data.
+| Part | Where | What it does |
+| --- | --- | --- |
+| Tables | `supabase/schema.sql` | `profiles`, `products`, `appointments`, `orders`, `order_items` |
+| Login | Supabase Auth | Email and password. A trigger creates a customer profile on sign-up. |
+| Security | Row Level Security | Customers only see their own orders and appointments. Only admin edits products and roles. |
+| Orders | `place_order()` function | Checks stock, takes prices from the database, deducts stock in one transaction. Two customers cannot buy the last item. |
+| Cancel | `set_order_status()` function | Cancelling an order puts the items back in stock. |
+| Double booking | unique index | A vet cannot have two active appointments at the same date and time. |
+| Real-time stock | Supabase Realtime | Any change to products, orders or appointments refreshes every open screen. |
+
+Test real-time: log in as a customer in one browser and staff in another, place an order, and watch the stock number change on the staff screen without refreshing.
 
 ## Project structure
 
 ```
+supabase/schema.sql   database tables, security rules, functions, sample products
 src/
-  main.jsx            entry point
-  App.jsx             layout, role-based navigation
-  store.jsx           app state (reducer + localStorage sync)
-  utils.js            helpers (currency, dates, stock status)
-  data/seed.js        sample users, products, appointments, orders
+  supabaseClient.js   connects to Supabase using .env
+  store.jsx           login, loading data, actions, realtime updates
+  App.jsx             layout and role-based navigation
   components/         Login, shared UI pieces
   pages/              Booking, Shop, MyOrders, ManageAppointments,
                       ManageOrders, Stock, Dashboard, Users
+  data/seed.js        fixed lists (services, vets, time slots, categories)
 ```
 
-## Prototype limits (and next steps for the full system)
+## Ideas for the final version
 
-- No real backend or database: data lives in the browser. For the final system, replace `store.jsx` with API calls (for example Node/Express + MySQL or Firebase) and add real-time updates with WebSockets.
-- Passwords are stored in plain text for demo purposes only. Use hashed passwords and proper authentication in the real build.
-- No online payment, email/SMS notifications, or reports yet.
+- Deploy the frontend on Vercel or Netlify (add the two `VITE_` values as environment variables there).
+- Email or SMS notifications, pet profiles with medical history, reports and printable receipts.
+- Online payment (GCash / card) instead of pay at store and cash on delivery.

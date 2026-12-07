@@ -1,46 +1,39 @@
 import { useState } from 'react'
 import { useStore } from '../store'
-import { uid } from '../utils'
-
-const DEMO = [
-  { label: 'Admin', email: 'admin@vetcare.ph', password: 'admin123' },
-  { label: 'Staff', email: 'staff@vetcare.ph', password: 'staff123' },
-  { label: 'Customer', email: 'customer@vetcare.ph', password: 'customer123' },
-]
 
 export default function Login() {
-  const { state, dispatch } = useStore()
+  const { signIn, signUp, error: storeError } = useStore()
   const [mode, setMode] = useState('login')
   const [form, setForm] = useState({ name: '', email: '', password: '' })
   const [error, setError] = useState('')
+  const [info, setInfo] = useState('')
+  const [busy, setBusy] = useState(false)
 
   const set = (k, v) => setForm((f) => ({ ...f, [k]: v }))
 
-  const submit = (e) => {
+  const submit = async (e) => {
     e.preventDefault()
     setError('')
+    setInfo('')
     const email = form.email.trim().toLowerCase()
+    if (!email || !form.password) return setError('Enter your email and password.')
 
+    if (mode === 'register' && (!form.name.trim() || form.password.length < 6))
+      return setError('Enter your name. Password must be at least 6 characters.')
+
+    setBusy(true)
     if (mode === 'login') {
-      const u = state.users.find((u) => u.email.toLowerCase() === email && u.password === form.password)
-      if (!u) return setError('Incorrect email or password.')
-      dispatch({ type: 'LOGIN', userId: u.id })
+      const res = await signIn(email, form.password)
+      if (res.error) setError(res.error)
     } else {
-      if (!form.name.trim() || !email || form.password.length < 6)
-        return setError('Fill in all fields. Password must be at least 6 characters.')
-      if (state.users.some((u) => u.email.toLowerCase() === email))
-        return setError('That email is already registered.')
-      dispatch({
-        type: 'REGISTER',
-        user: { id: uid('u-'), name: form.name.trim(), email, password: form.password, role: 'customer' },
-      })
+      const res = await signUp(form.name.trim(), email, form.password)
+      if (res.error) setError(res.error)
+      else if (res.needsConfirm) {
+        setInfo('Account created! Check your email to confirm it, then log in.')
+        setMode('login')
+      }
     }
-  }
-
-  const fillDemo = (d) => {
-    setMode('login')
-    setForm((f) => ({ ...f, email: d.email, password: d.password }))
-    setError('')
+    setBusy(false)
   }
 
   return (
@@ -75,22 +68,16 @@ export default function Login() {
             Password
             <input type="password" value={form.password} onChange={(e) => set('password', e.target.value)} />
           </label>
-          {error && <div className="alert bad">{error}</div>}
-          <button className="btn primary" type="submit">
-            {mode === 'login' ? 'Log in' : 'Create customer account'}
+          {(error || storeError) && <div className="alert bad">{error || storeError}</div>}
+          {info && <div className="alert ok">{info}</div>}
+          <button className="btn primary" type="submit" disabled={busy}>
+            {busy ? 'Please wait...' : mode === 'login' ? 'Log in' : 'Create customer account'}
           </button>
         </form>
 
-        <div className="demo">
-          <span className="muted small">Demo accounts (click to fill):</span>
-          <div className="row">
-            {DEMO.map((d) => (
-              <button key={d.label} className="btn small" type="button" onClick={() => fillDemo(d)}>
-                {d.label}
-              </button>
-            ))}
-          </div>
-        </div>
+        <p className="muted small center">
+          New accounts are customers. An admin can promote an account to staff or admin.
+        </p>
       </div>
     </div>
   )

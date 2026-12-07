@@ -15,17 +15,17 @@ export default function Stock() {
 
   const rows = state.products.filter((p) => !onlyLow || stockStatus(p) !== 'in')
 
-  const save = (e) => {
+  const save = async (e) => {
     e.preventDefault()
     const price = Number(editing.price)
     const stock = Number(editing.stock)
     const reorderLevel = Number(editing.reorderLevel)
     if (!editing.name.trim() || !(price > 0) || !(stock >= 0) || !(reorderLevel >= 0))
       return setError('Enter a name, a price above 0, and valid stock numbers.')
-    dispatch({
+    const res = await dispatch({
       type: 'SAVE_PRODUCT',
       product: {
-        id: editing.id || uid('p-'),
+        id: editing.id,
         name: editing.name.trim(),
         category: editing.category,
         price,
@@ -33,6 +33,7 @@ export default function Stock() {
         reorderLevel: Math.floor(reorderLevel),
       },
     })
+    if (res.error) return setError(res.error)
     setEditing(null)
     setError('')
   }

@@ -26,7 +26,7 @@ export default function Booking() {
 
   const price = SERVICES.find((s) => s.name === form.service)?.price
 
-  const submit = (e) => {
+  const submit = async (e) => {
     e.preventDefault()
     setMsg(null)
     if (!form.petName.trim()) return setMsg({ type: 'bad', text: "Please enter your pet's name." })
@@ -34,13 +34,9 @@ export default function Booking() {
     if (form.date < todayISO()) return setMsg({ type: 'bad', text: 'Please choose today or a future date.' })
     if (isTaken(form.time)) return setMsg({ type: 'bad', text: 'That slot was just taken. Pick another time.' })
 
-    const id = uid('A-')
-    dispatch({
+    const res = await dispatch({
       type: 'BOOK',
       appointment: {
-        id,
-        customerId: user.id,
-        customerName: user.name,
         petName: form.petName.trim(),
         petType: form.petType,
         service: form.service,
@@ -48,11 +44,10 @@ export default function Booking() {
         date: form.date,
         time: form.time,
         notes: form.notes.trim(),
-        status: 'Pending',
-        createdAt: new Date().toISOString(),
       },
     })
-    setMsg({ type: 'ok', text: `Appointment ${id} submitted. Clinic staff will confirm it shortly.` })
+    if (res.error) return setMsg({ type: 'bad', text: res.error })
+    setMsg({ type: 'ok', text: `Appointment ${res.id} submitted. Clinic staff will confirm it shortly.` })
     setForm((f) => ({ ...f, petName: '', notes: '', time: '' }))
   }
 

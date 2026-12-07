@@ -1,173 +1,275 @@
-import { createContext, useContext, useEffect, useMemo, useReducer } from 'react'
-import { seed } from './data/seed'
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react'
+import { supabase, isConfigured } from './supabaseClient'
 
-const DB_KEY = 'vetcare-db-v1'
-const SESSION_KEY = 'vetcare-session-v1'
-const DB_FIELDS = ['users', 'products', 'appointments', 'orders']
-
-const pickDb = (s) => ({
-  users: s.users,
-  products: s.products,
-  appointments: s.appointments,
-  orders: s.orders,
+// ---- map database rows (snake_case) to the shapes the pages use (camelCase) ----
+const mapUser = (u) => ({ id: u.id, name: u.name, email: u.email, role: u.role })
+const mapProduct = (p) => ({
+  id: p.id,
+  name: p.name,
+  category: p.category,
+  price: Number(p.price),
+  stock: p.stock,
+  reorderLevel: p.reorder_level,
+})
+const mapAppointment = (a) => ({
+  id: a.id,
+  customerId: a.customer_id,
+  customerName: a.customer_name,
+  petName: a.pet_name,
+  petType: a.pet_type,
+  service: a.service,
+  vet: a.vet,
+  date: a.appt_date,
+  time: a.appt_time,
+  notes: a.notes,
+  status: a.status,
+  createdAt: a.created_at,
+})
+const mapOrder = (o) => ({
+  id: o.id,
+  customerId: o.customer_id,
+  customerName: o.customer_name,
+  fulfillment: o.fulfillment,
+  address: o.address,
+  contact: o.contact,
+  payment: o.payment,
+  subtotal: Number(o.subtotal),
+  fee: Number(o.fee),
+  total: Number(o.total),
+  status: o.status,
+  createdAt: o.created_at,
+  items: (o.order_items || []).map((i) => ({
+    productId: i.product_id || i.id,
+    name: i.name,
+    price: Number(i.price),
+    qty: i.qty,
+  })),
 })
 
-const loadDb = () => {
-  try {
-    const raw = localStorage.getItem(DB_KEY)
-    if (raw) {
-      const parsed = JSON.parse(raw)
-      if (DB_FIELDS.every((k) => Array.isArray(parsed[k]))) return parsed
-    }
-  } catch {
-    /* fall through to seed */
-  }
-  return seed
-}
+const EMPTY = { users: [], products: [], appointments: [], orders: [] }
 
-const loadSession = () => {
-  try {
-    return sessionStorage.getItem(SESSION_KEY)
-  } catch {
-    return null
-  }
-}
+// Actions whose pages show their own error message (no top banner needed).
+const HANDLED_BY_PAGE = new Set(['BOOK', 'PLACE_ORDER', 'SAVE_PRODUCT'])
 
-const init = () => ({ ...loadDb(), currentUserId: loadSession() })
-
-function reducer(state, a) {
-  switch (a.type) {
-    // --- sync / session ---
-    case 'SYNC':
-      return { ...state, ...a.db }
-    case 'LOGIN':
-      return { ...state, currentUserId: a.userId }
-    case 'LOGOUT':
-      return { ...state, currentUserId: null }
-    case 'RESET':
-      return { ...seed, currentUserId: null }
-    case 'REGISTER':
-      return { ...state, users: [...state.users, a.user], currentUserId: a.user.id }
-
-    // --- appointments ---
-    case 'BOOK':
-      return { ...state, appointments: [a.appointment, ...state.appointments] }
-    case 'SET_APPT_STATUS':
-      return {
-        ...state,
-        appointments: state.appointments.map((x) => (x.id === a.id ? { ...x, status: a.status } : x)),
-      }
-
-    // --- orders (stock is deducted on placement, restored on cancellation) ---
-    case 'PLACE_ORDER': {
-      const enough = a.order.items.every((i) => {
-        const p = state.products.find((p) => p.id === i.productId)
-        return p && p.stock >= i.qty
-      })
-      if (!enough) return state
-      const products = state.products.map((p) => {
-        const it = a.order.items.find((i) => i.productId === p.id)
-        return it ? { ...p, stock: p.stock - it.qty } : p
-      })
-      return { ...state, products, orders: [a.order, ...state.orders] }
-    }
-    case 'SET_ORDER_STATUS': {
-      const order = state.orders.find((o) => o.id === a.id)
-      if (!order) return state
-      let products = state.products
-      if (a.status === 'Cancelled' && order.status !== 'Cancelled') {
-        products = products.map((p) => {
-          const it = order.items.find((i) => i.productId === p.id)
-          return it ? { ...p, stock: p.stock + it.qty } : p
-        })
-      }
-      return {
-        ...state,
-        products,
-        orders: state.orders.map((o) => (o.id === a.id ? { ...o, status: a.status } : o)),
-      }
-    }
-
-    // --- products / stock ---
-    case 'ADJUST_STOCK':
-      return {
-        ...state,
-        products: state.products.map((p) =>
-          p.id === a.id ? { ...p, stock: Math.max(0, p.stock + a.delta) } : p
-        ),
-      }
-    case 'SAVE_PRODUCT': {
-      const exists = state.products.some((p) => p.id === a.product.id)
-      return {
-        ...state,
-        products: exists
-          ? state.products.map((p) => (p.id === a.product.id ? a.product : p))
-          : [...state.products, a.product],
-      }
-    }
-    case 'DELETE_PRODUCT':
-      return { ...state, products: state.products.filter((p) => p.id !== a.id) }
-
-    // --- users ---
-    case 'SAVE_USER': {
-      const exists = state.users.some((u) => u.id === a.user.id)
-      return {
-        ...state,
-        users: exists
-          ? state.users.map((u) => (u.id === a.user.id ? a.user : u))
-          : [...state.users, a.user],
-      }
-    }
-    case 'DELETE_USER':
-      return { ...state, users: state.users.filter((u) => u.id !== a.id) }
-
-    default:
-      return state
-  }
+const rpc = async (fn, args) => {
+  const { data, error } = await supabase.rpc(fn, args)
+  return error ? { error: error.message } : { id: data }
 }
 
 const StoreContext = createContext(null)
 
 export function StoreProvider({ children }) {
-  const [state, dispatch] = useReducer(reducer, undefined, init)
+  const [session, setSession] = useState(null)
+  const [profile, setProfile] = useState(null)
+  const [data, setData] = useState(EMPTY)
+  const [loading, setLoading] = useState(isConfigured)
+  const [error, setError] = useState('')
+  const timer = useRef(null)
 
-  // Persist shared data (localStorage) so every browser tab sees the same stock.
-  useEffect(() => {
-    const json = JSON.stringify(pickDb(state))
-    try {
-      if (localStorage.getItem(DB_KEY) !== json) localStorage.setItem(DB_KEY, json)
-    } catch {
-      /* storage full / blocked: prototype keeps working in memory */
+  // ---------- load everything the current user is allowed to see ----------
+  const refetch = useCallback(async () => {
+    const [p, a, o, u] = await Promise.all([
+      supabase.from('products').select('*').order('name'),
+      supabase.from('appointments').select('*').order('created_at', { ascending: false }),
+      supabase.from('orders').select('*, order_items(*)').order('created_at', { ascending: false }),
+      supabase.from('profiles').select('*').order('created_at'),
+    ])
+    const err = p.error || a.error || o.error || u.error
+    if (err) {
+      setError(err.message)
+      return
     }
-  }, [state.users, state.products, state.appointments, state.orders])
-
-  // Session is per-tab, so you can be admin in one tab and customer in another.
-  useEffect(() => {
-    try {
-      if (state.currentUserId) sessionStorage.setItem(SESSION_KEY, state.currentUserId)
-      else sessionStorage.removeItem(SESSION_KEY)
-    } catch {
-      /* ignore */
-    }
-  }, [state.currentUserId])
-
-  // "Real-time" stock: when another tab changes the data, pull it in right away.
-  useEffect(() => {
-    const onStorage = (e) => {
-      if (e.key === DB_KEY && e.newValue) {
-        try {
-          dispatch({ type: 'SYNC', db: JSON.parse(e.newValue) })
-        } catch {
-          /* ignore bad data */
-        }
-      }
-    }
-    window.addEventListener('storage', onStorage)
-    return () => window.removeEventListener('storage', onStorage)
+    setData({
+      products: p.data.map(mapProduct),
+      appointments: a.data.map(mapAppointment),
+      orders: o.data.map(mapOrder),
+      users: u.data.map(mapUser),
+    })
   }, [])
 
-  const user = state.users.find((u) => u.id === state.currentUserId) || null
-  const value = useMemo(() => ({ state, dispatch, user }), [state, user])
+  // ---------- auth session ----------
+  useEffect(() => {
+    if (!isConfigured) return
+    let active = true
+    supabase.auth.getSession().then(({ data: d }) => {
+      if (!active) return
+      setSession(d.session)
+      if (!d.session) setLoading(false)
+    })
+    const { data: sub } = supabase.auth.onAuthStateChange((_event, s) => {
+      setSession(s)
+      if (!s) {
+        setProfile(null)
+        setData(EMPTY)
+        setLoading(false)
+      }
+    })
+    return () => {
+      active = false
+      sub.subscription.unsubscribe()
+    }
+  }, [])
+
+  // ---------- once logged in: load profile + data ----------
+  const userId = session?.user?.id
+  useEffect(() => {
+    if (!userId) return
+    let active = true
+    setLoading(true)
+    ;(async () => {
+      const { data: prof, error: e } = await supabase.from('profiles').select('*').eq('id', userId).single()
+      if (!active) return
+      if (e) {
+        setError('Could not load your profile: ' + e.message)
+        setLoading(false)
+        return
+      }
+      setProfile(mapUser(prof))
+      await refetch()
+      if (active) setLoading(false)
+    })()
+    return () => {
+      active = false
+    }
+  }, [userId, refetch])
+
+  // ---------- real-time: any change in the database refreshes the screen ----------
+  useEffect(() => {
+    if (!userId) return
+    const schedule = () => {
+      clearTimeout(timer.current)
+      timer.current = setTimeout(refetch, 250)
+    }
+    const channel = supabase.channel('vetcare-live')
+    for (const table of ['products', 'appointments', 'orders', 'order_items', 'profiles']) {
+      channel.on('postgres_changes', { event: '*', schema: 'public', table }, schedule)
+    }
+    channel.subscribe()
+    return () => {
+      clearTimeout(timer.current)
+      supabase.removeChannel(channel)
+    }
+  }, [userId, refetch])
+
+  // keep our own profile in sync (e.g. admin changed my role)
+  useEffect(() => {
+    if (!profile) return
+    const me = data.users.find((u) => u.id === profile.id)
+    if (me && (me.role !== profile.role || me.name !== profile.name)) setProfile(me)
+  }, [data.users, profile])
+
+  // ---------- actions ----------
+  const perform = useCallback(
+    async (a) => {
+      switch (a.type) {
+        case 'BOOK': {
+          const b = a.appointment
+          const { data: row, error: e } = await supabase
+            .from('appointments')
+            .insert({
+              customer_id: profile.id,
+              customer_name: profile.name,
+              pet_name: b.petName,
+              pet_type: b.petType,
+              service: b.service,
+              vet: b.vet,
+              appt_date: b.date,
+              appt_time: b.time,
+              notes: b.notes,
+            })
+            .select('id')
+            .single()
+          if (e) {
+            return { error: e.code === '23505' ? 'That slot was just taken. Pick another time.' : e.message }
+          }
+          return { id: row.id }
+        }
+        case 'SET_APPT_STATUS':
+          return rpc('set_appointment_status', { p_id: a.id, p_status: a.status })
+        case 'PLACE_ORDER': {
+          const o = a.order
+          return rpc('place_order', {
+            p_items: o.items.map((i) => ({ product_id: i.productId, qty: i.qty })),
+            p_fulfillment: o.fulfillment,
+            p_address: o.address,
+            p_contact: o.contact,
+            p_payment: o.payment,
+          })
+        }
+        case 'SET_ORDER_STATUS':
+          return rpc('set_order_status', { p_id: a.id, p_status: a.status })
+        case 'ADJUST_STOCK':
+          return rpc('adjust_stock', { p_id: a.id, p_delta: a.delta })
+        case 'SAVE_PRODUCT': {
+          const p = a.product
+          const row = {
+            name: p.name,
+            category: p.category,
+            price: p.price,
+            stock: p.stock,
+            reorder_level: p.reorderLevel,
+          }
+          const { error: e } = p.id
+            ? await supabase.from('products').update(row).eq('id', p.id)
+            : await supabase.from('products').insert(row)
+          return e ? { error: e.message } : {}
+        }
+        case 'DELETE_PRODUCT': {
+          const { error: e } = await supabase.from('products').delete().eq('id', a.id)
+          return e ? { error: e.message } : {}
+        }
+        case 'SET_USER_ROLE': {
+          const { error: e } = await supabase.from('profiles').update({ role: a.role }).eq('id', a.id)
+          return e ? { error: e.message } : {}
+        }
+        default:
+          return { error: 'Unknown action: ' + a.type }
+      }
+    },
+    [profile]
+  )
+
+  // dispatch(action) -> Promise<{ error?, id? }>. Refreshes data after every change.
+  const dispatch = useCallback(
+    async (a) => {
+      setError('')
+      const res = (await perform(a)) || {}
+      if (res.error && !HANDLED_BY_PAGE.has(a.type)) setError(res.error)
+      await refetch()
+      return res
+    },
+    [perform, refetch]
+  )
+
+  const signIn = useCallback(async (email, password) => {
+    const { error: e } = await supabase.auth.signInWithPassword({ email, password })
+    return { error: e?.message }
+  }, [])
+
+  const signUp = useCallback(async (name, email, password) => {
+    const { data: d, error: e } = await supabase.auth.signUp({ email, password, options: { data: { name } } })
+    if (e) return { error: e.message }
+    return { needsConfirm: !d.session }
+  }, [])
+
+  const signOut = useCallback(() => supabase.auth.signOut(), [])
+  const clearError = useCallback(() => setError(''), [])
+
+  const value = useMemo(
+    () => ({
+      state: { ...data, currentUserId: profile?.id || null },
+      dispatch,
+      user: profile,
+      loading,
+      error,
+      clearError,
+      signIn,
+      signUp,
+      signOut,
+      isConfigured,
+    }),
+    [data, profile, dispatch, loading, error, clearError, signIn, signUp, signOut]
+  )
 
   return <StoreContext.Provider value={value}>{children}</StoreContext.Provider>
 }

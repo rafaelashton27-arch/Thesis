@@ -43,7 +43,7 @@ export default function Shop({ cart, setCart, goToOrders }) {
   const fee = checkout.fulfillment === 'delivery' && cart.length ? DELIVERY_FEE : 0
   const total = subtotal + fee
 
-  const placeOrder = () => {
+  const placeOrder = async () => {
     setMsg(null)
     if (cart.length === 0) return setMsg({ type: 'bad', text: 'Your cart is empty.' })
     if (!checkout.contact.trim()) return setMsg({ type: 'bad', text: 'Please enter a contact number.' })
@@ -63,28 +63,21 @@ export default function Shop({ cart, setCart, goToOrders }) {
       })
     }
 
-    const id = uid('O-')
-    dispatch({
+    // The database re-checks stock and prices and deducts stock in one safe step.
+    const res = await dispatch({
       type: 'PLACE_ORDER',
       order: {
-        id,
-        customerId: user.id,
-        customerName: user.name,
         items: cart,
         fulfillment: checkout.fulfillment,
         address: checkout.fulfillment === 'delivery' ? checkout.address.trim() : '',
         contact: checkout.contact.trim(),
         payment: checkout.payment,
-        subtotal,
-        fee,
-        total,
-        status: 'Pending',
-        createdAt: new Date().toISOString(),
       },
     })
+    if (res.error) return setMsg({ type: 'bad', text: res.error })
     setCart([])
     setCheckout({ fulfillment: 'pickup', address: '', contact: '', payment: 'Pay at store' })
-    setMsg({ type: 'ok', text: `Order ${id} placed! Track it under My Orders.` })
+    setMsg({ type: 'ok', text: `Order ${res.id} placed! Track it under My Orders.` })
   }
 
   return (
@@ -159,14 +152,14 @@ export default function Shop({ cart, setCart, goToOrders }) {
               <button
                 type="button"
                 className={checkout.fulfillment === 'pickup' ? 'active' : ''}
-                onClick={() => setC('fulfillment', 'pickup')}
+                onClick={() => setCheckout((c) => ({ ...c, fulfillment: 'pickup', payment: 'Pay at store' }))}
               >
                 Store pickup
               </button>
               <button
                 type="button"
                 className={checkout.fulfillment === 'delivery' ? 'active' : ''}
-                onClick={() => setC('fulfillment', 'delivery')}
+                onClick={() => setCheckout((c) => ({ ...c, fulfillment: 'delivery', payment: 'Cash on delivery' }))}
               >
                 Delivery
               </button>

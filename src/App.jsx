@@ -30,24 +30,47 @@ const NAV = {
   ],
 }
 
+function SetupNeeded() {
+  return (
+    <div className="login-wrap">
+      <div className="login-card">
+        <div className="login-brand">🐾 VetCare</div>
+        <div className="alert bad">Supabase is not connected yet.</div>
+        <ol className="small" style={{ paddingLeft: 18, lineHeight: 1.7 }}>
+          <li>
+            Open the <code>.env</code> file in the project folder.
+          </li>
+          <li>
+            Replace <code>PASTE_YOUR_ANON_KEY_HERE</code> with your Supabase anon / publishable key.
+          </li>
+          <li>Stop the dev server and run <code>npm run dev</code> again.</li>
+        </ol>
+      </div>
+    </div>
+  )
+}
+
 export default function App() {
-  const { user, dispatch } = useStore()
+  const { user, loading, error, clearError, signOut, isConfigured } = useStore()
   const [page, setPage] = useState(null)
   const [cart, setCart] = useState([])
 
-  // Land on the first page of the role whenever someone logs in.
+  // Land on the first page of the role whenever someone logs in or their role changes.
   useEffect(() => {
     setPage(user ? NAV[user.role][0][0] : null)
-  }, [user?.id])
+  }, [user?.id, user?.role])
 
+  if (!isConfigured) return <SetupNeeded />
+  if (loading) return <div className="login-wrap"><p className="muted">Loading...</p></div>
   if (!user) return <Login />
 
   const logout = () => {
     setCart([])
-    dispatch({ type: 'LOGOUT' })
+    signOut()
   }
 
-  const current = page || NAV[user.role][0][0]
+  const nav = NAV[user.role]
+  const current = nav.some(([key]) => key === page) ? page : nav[0][0]
 
   const renderPage = () => {
     switch (current) {
@@ -77,7 +100,7 @@ export default function App() {
       <header className="topbar">
         <div className="brand">🐾 VetCare</div>
         <div className="topbar-right">
-          <span className="live" title="Stock updates instantly across open tabs">
+          <span className="live" title="Stock updates instantly for everyone">
             <i /> Live stock
           </span>
           <span className="user">
@@ -91,7 +114,7 @@ export default function App() {
 
       <div className="body">
         <nav className="sidebar">
-          {NAV[user.role].map(([key, label]) => (
+          {nav.map(([key, label]) => (
             <button key={key} className={current === key ? 'active' : ''} onClick={() => setPage(key)}>
               {label}
               {key === 'shop' && cart.length > 0 && (
@@ -99,18 +122,18 @@ export default function App() {
               )}
             </button>
           ))}
-          {user.role === 'admin' && (
-            <button
-              className="reset"
-              onClick={() => {
-                if (confirm('Reset all demo data back to the starting sample data?')) dispatch({ type: 'RESET' })
-              }}
-            >
-              Reset demo data
-            </button>
-          )}
         </nav>
-        <main className="content">{renderPage()}</main>
+        <main className="content">
+          {error && (
+            <div className="alert bad" style={{ marginBottom: 16 }}>
+              {error}{' '}
+              <button className="link" onClick={clearError}>
+                Dismiss
+              </button>
+            </div>
+          )}
+          {renderPage()}
+        </main>
       </div>
     </div>
   )
