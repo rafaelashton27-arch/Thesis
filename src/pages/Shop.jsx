@@ -137,10 +137,10 @@ export default function Shop({ cart, setCart, goToOrders }) {
 
   return (
     <>
-      <PageHeader title="Pet Shop" subtitle="Stock updates as you add to cart. Items are reserved once you place the order." />
-
+      {/* the heading sits in the product column, so the cart can start at the top of the page */}
       <div className="grid shop">
         <div>
+          <PageHeader title="Pet Shop" subtitle="Stock updates as you add to cart. Items are reserved once you place the order." />
           <div className="toolbar">
             <input
               placeholder="Search products..."
@@ -249,7 +249,10 @@ export default function Shop({ cart, setCart, goToOrders }) {
               </label>
             )}
             <label>
-              Contact number
+              <span className="label-row">
+                Contact number
+                <span className="muted small">{normalizeContact(checkout.contact).length}/11 digits</span>
+              </span>
               <input
                 type="tel"
                 inputMode="numeric"
@@ -257,14 +260,16 @@ export default function Shop({ cart, setCart, goToOrders }) {
                 value={checkout.contact}
                 onChange={typeContact}
               />
-              <span className="muted small">{normalizeContact(checkout.contact).length}/11 digits</span>
               <FieldError>{errors.contact}</FieldError>
             </label>
-            <div>
-              <div className="label-text">Payment</div>
-              <div className="static-field">{checkout.payment}</div>
+            <div className="pay-row">
+              <span className="label-text">Payment</span>
+              <span>{checkout.payment}</span>
             </div>
+          </div>
 
+          {/* always visible: the total and the Place order button */}
+          <div className="cart-footer">
             <div className="totals">
               <div>
                 <span>Subtotal</span>
