@@ -159,7 +159,7 @@ export default function Stock() {
         <div className="row">
           <input
             type="search"
-            className="stock-search"
+            className="table-search"
             aria-label="Search products"
             placeholder="Search products..."
             value={search}

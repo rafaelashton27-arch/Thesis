@@ -4,6 +4,7 @@ import { fmtDate, fmtTime, fmtDateTime, peso, stockStatus } from '../utils'
 
 const ICON = { appointment: '📅', order: '📦', stock: '⚠️' }
 const isCancelled = (n) => /cancelled/i.test(n.title)
+const isReady = (n) => /ready for pickup/i.test(n.title)
 const byClinic = (x) => x.status === 'Cancelled' && (x.cancelledBy === 'staff' || x.cancelledBy === 'admin')
 
 // Customers: build "cancelled by the clinic" notices from their own orders and appointments,
@@ -146,7 +147,7 @@ export default function Notifications({ goTo }) {
                   visit(n.kind)
                 }}
               >
-                <span aria-hidden="true">{isCancelled(n) ? '❌' : ICON[n.kind]}</span>
+                <span aria-hidden="true">{isCancelled(n) ? '❌' : isReady(n) ? '🛍️' : ICON[n.kind]}</span>
                 <span>
                   <strong>{n.title}</strong>
                   <span>{n.message}</span>

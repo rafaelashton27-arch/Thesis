@@ -439,6 +439,17 @@ td .row + .small.muted { margin-top: 6px; }
 .cat-edit input { flex: 1; min-width: 0; }
 .cat-list + .small { margin-bottom: 16px; }
 
-/* ---------- products table search ---------- */
-.page-header .stock-search { width: 220px; max-width: 100%; }
+/* ---------- table search (products, users) ---------- */
+.page-header .table-search { width: 220px; max-width: 100%; }
 .page-header .row select { width: auto; }
+
+/* ---------- orders table: rows keep one height however many items ---------- */
+.order-items-cell { width: 240px; max-width: 240px; }
+.order-type-cell { max-width: 220px; }
+.one-line { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.two-lines { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.link-btn { background: none; border: none; padding: 0; margin-top: 2px; color: var(--primary); font: inherit; font-weight: 600; cursor: pointer; }
+.link-btn:hover { text-decoration: underline; }
+.order-items-list { list-style: none; margin: 12px 0 0; padding: 0; max-height: min(320px, 50vh); overflow-y: auto; border-top: 1px solid var(--line); }
+.order-items-list li { display: flex; justify-content: space-between; gap: 12px; padding: 8px 0; border-bottom: 1px solid var(--line); }
+.order-items-total { display: flex; justify-content: space-between; padding: 10px 0 16px; }

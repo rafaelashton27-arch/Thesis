@@ -16,6 +16,11 @@ export default function Users() {
   const [errors, setErrors] = useState({})
   const [busy, setBusy] = useState(false)
   const [msg, setMsg] = useState(null)
+  const [search, setSearch] = useState('')
+  const query = search.trim().toLowerCase()
+  const rows = state.users.filter(
+    (u) => (u.name || '').toLowerCase().includes(query) || (u.email || '').toLowerCase().includes(query)
+  )
   // only one admin account is allowed (the database enforces it too)
   const adminTaken = state.users.some((u) => u.role === 'admin')
 
@@ -76,9 +81,19 @@ export default function Users() {
         title="User Management"
         subtitle="Add accounts, change roles, or deactivate accounts that should no longer have access."
       >
-        <button className="btn primary" onClick={() => openForm({ ...EMPTY })}>
-          + Add user
-        </button>
+        <div className="row">
+          <input
+            type="search"
+            className="table-search"
+            aria-label="Search users"
+            placeholder="Search name or email..."
+            value={search}
+            onChange={(e) => setSearch(e.target.value)}
+          />
+          <button className="btn primary" onClick={() => openForm({ ...EMPTY })}>
+            + Add user
+          </button>
+        </div>
       </PageHeader>
 
       {form && (
@@ -147,7 +162,14 @@ export default function Users() {
             </tr>
           </thead>
           <tbody>
-            {state.users.map((u) => (
+            {rows.length === 0 && (
+              <tr>
+                <td colSpan={6} className="empty">
+                  {query ? `No users match "${search.trim()}".` : 'No users yet.'}
+                </td>
+              </tr>
+            )}
+            {rows.map((u) => (
               <tr key={u.id} className={u.active ? '' : 'inactive'}>
                 <td>{u.name}</td>
                 <td>{u.email}</td>
