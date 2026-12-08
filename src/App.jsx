@@ -34,6 +34,8 @@ const NAV = {
   ],
 }
 
+const pageKey = (userId) => `vetcare-page-${userId}`
+
 function SetupNeeded() {
   return (
     <div className="login-wrap">
@@ -60,10 +62,18 @@ export default function App() {
   const [cart, setCart] = useState([])
   const ask = useConfirm()
 
-  // Land on the first page of the role whenever someone logs in or their role changes.
+  // After a login, reload or role change: reopen the last page this user had open in this tab,
+  // if their role can still see it; otherwise land on the role's first page.
   useEffect(() => {
-    setPage(user ? NAV[user.role][0][0] : null)
+    if (!user) return setPage(null)
+    const saved = sessionStorage.getItem(pageKey(user.id))
+    setPage(NAV[user.role].some(([key]) => key === saved) ? saved : NAV[user.role][0][0])
   }, [user?.id, user?.role])
+
+  // remember the open page (per user, per browser tab) so a reload stays on it
+  useEffect(() => {
+    if (user && page) sessionStorage.setItem(pageKey(user.id), page)
+  }, [user?.id, page])
 
   if (!isConfigured) return <SetupNeeded />
   if (loading) return <div className="login-wrap"><p className="muted">Loading...</p></div>
