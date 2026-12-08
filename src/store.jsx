@@ -66,6 +66,7 @@ const EMPTY = { users: [], products: [], appointments: [], orders: [], notificat
 const HANDLED_BY_PAGE = new Set(['BOOK', 'PLACE_ORDER', 'SAVE_PRODUCT', 'ADD_USER', 'ADD_CATEGORY'])
 
 const DEACTIVATED = 'Your account has been deactivated. Please contact the clinic.'
+const EMAIL_TAKEN = 'That email is already registered.'
 
 const rpc = async (fn, args) => {
   const { data, error } = await supabase.rpc(fn, args)
@@ -293,14 +294,19 @@ export function StoreProvider({ children }) {
         }
         case 'ADD_USER': {
           const u = a.newUser
+          // check every account, including ones still waiting for email confirmation
+          // (email_registered comes from supabase/validations.sql; skipped if not run yet)
+          const { data: taken, error: checkError } = await supabase.rpc('email_registered', { p_email: u.email })
+          if (taken) return { error: EMAIL_TAKEN, field: 'email' }
+          if (checkError && !/email_registered|schema cache/i.test(checkError.message)) return { error: checkError.message }
           const { data: d, error: e } = await createSignupClient().auth.signUp({
             email: u.email,
             password: u.password,
             options: { data: { name: u.name } },
           })
-          if (e) return { error: e.message }
+          if (e) return /already registered/i.test(e.message) ? { error: EMAIL_TAKEN, field: 'email' } : { error: e.message }
           // with email confirmation on, Supabase hides "already registered" behind an empty identity list
-          if (!d.user || d.user.identities?.length === 0) return { error: 'That email is already registered.' }
+          if (!d.user || d.user.identities?.length === 0) return { error: EMAIL_TAKEN, field: 'email' }
           if (u.role !== 'customer') {
             const { data: rows, error: roleError } = await supabase
               .from('profiles')

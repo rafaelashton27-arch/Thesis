@@ -49,6 +49,21 @@ drop trigger if exists check_role_change on public.profiles;
 create trigger check_role_change before update on public.profiles
   for each row execute function public.check_role_change();
 
+-- Admin-only: is this email already used by any account (confirmed or not)?
+-- The Add user form calls this before creating an account.
+create or replace function public.email_registered(p_email text)
+returns boolean language plpgsql stable security definer set search_path = public as $$
+begin
+  if coalesce(public.app_role(), '') <> 'admin' then
+    raise exception 'You are not allowed to do that.';
+  end if;
+  return exists (select 1 from auth.users where lower(email) = lower(trim(p_email)))
+      or exists (select 1 from public.profiles where lower(email) = lower(trim(p_email)));
+end;
+$$;
+revoke all on function public.email_registered(text) from public, anon;
+grant execute on function public.email_registered(text) to authenticated;
+
 -- ---------- APPOINTMENTS ----------------------------------------------
 create or replace function public.check_new_appointment()
 returns trigger language plpgsql security definer set search_path = public as $$

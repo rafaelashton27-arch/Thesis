@@ -37,8 +37,12 @@ export default function Users() {
     }
     setErrors(found)
     if (!isValid(found)) return
-    if (form.role === 'admin' && !(await ask({ message: `Give ${clean(form.name)} full admin access?`, yes: 'Add admin', no: 'Go back' })))
-      return
+    const ok = await ask(
+      form.role === 'admin'
+        ? { message: `Give ${clean(form.name)} full admin access?`, yes: 'Add admin', no: 'Go back' }
+        : { message: `Create a ${form.role} account for ${clean(form.name)} (${email})?`, yes: 'Create account', no: 'Go back' }
+    )
+    if (!ok) return
 
     setBusy(true)
     const res = await dispatch({
@@ -46,6 +50,8 @@ export default function Users() {
       newUser: { name: clean(form.name), email, password: form.password, role: form.role },
     })
     setBusy(false)
+    // already registered: show it under the email field, keep the form open
+    if (res.field) return setErrors((x) => ({ ...x, [res.field]: res.error }))
     if (res.error) return setMsg({ type: 'bad', text: res.error })
     openForm(null)
     setMsg({

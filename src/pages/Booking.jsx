@@ -75,6 +75,12 @@ export default function Booking() {
     if (!found.time && isTaken(form.time)) found.time = 'That slot was just taken. Pick another time.'
     setErrors(found)
     if (!isValid(found)) return
+    const ok = await ask({
+      message: `Book ${form.service} for ${clean(form.petName)} with ${form.vet} on ${fmtDate(form.date)} at ${fmtTime(form.time)}?`,
+      yes: 'Book appointment',
+      no: 'Go back',
+    })
+    if (!ok) return
 
     setBusy(true)
 
