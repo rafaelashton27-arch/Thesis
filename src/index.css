@@ -439,8 +439,8 @@ td .row + .small.muted { margin-top: 6px; }
 .cat-edit input { flex: 1; min-width: 0; }
 .cat-list + .small { margin-bottom: 16px; }
 
-/* ---------- table search (products, users) ---------- */
-.page-header .table-search { width: 220px; max-width: 100%; }
+/* ---------- table search (products, users, orders) ---------- */
+.page-header .table-search { width: 260px; max-width: 100%; }
 .page-header .row select { width: auto; }
 
 /* ---------- orders table: rows keep one height however many items ---------- */
