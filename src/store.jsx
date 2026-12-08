@@ -330,6 +330,12 @@ export function StoreProvider({ children }) {
     async (a) => {
       setError('')
       const res = (await perform(a)) || {}
+      // deactivated while this tab missed the live update: log out instead of showing a page error
+      if (res.error && /account has been deactivated/i.test(res.error)) {
+        await supabase.auth.signOut()
+        setError(DEACTIVATED)
+        return res
+      }
       if (res.error && !HANDLED_BY_PAGE.has(a.type)) setError(res.error)
       if (!res.error && (a.type === 'BOOK' || a.type === 'SET_APPT_STATUS')) {
         live.current?.send({ type: 'broadcast', event: 'slots', payload: {} })

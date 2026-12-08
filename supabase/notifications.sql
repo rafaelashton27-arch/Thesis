@@ -41,7 +41,8 @@ create policy "notifications: mark own" on public.notifications
 create or replace function public.notify_admins(p_kind text, p_title text, p_message text)
 returns void language sql security definer set search_path = public as $$
   insert into public.notifications (user_id, kind, title, message)
-  select id, p_kind, p_title, p_message from public.profiles where role = 'admin'
+  -- deactivated admins cannot log in, so they get no notifications
+  select id, p_kind, p_title, p_message from public.profiles where role = 'admin' and active
 $$;
 revoke all on function public.notify_admins(text, text, text) from public, anon, authenticated;
 
