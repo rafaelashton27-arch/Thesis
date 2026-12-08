@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import { useStore } from '../store'
+import { useConfirm } from '../components/Confirm'
 import { CATEGORIES } from '../data/seed'
 import { peso, stockStatus } from '../utils'
 import { StockBadge, PageHeader, FieldError } from '../components/ui'
@@ -10,6 +11,7 @@ const EMPTY = { name: '', category: CATEGORIES[0], price: '', stock: '', reorder
 
 export default function Stock() {
   const { state, dispatch, user } = useStore()
+  const ask = useConfirm()
   const isAdmin = user.role === 'admin'
   const [editing, setEditing] = useState(null) // null | product-like object
   const [error, setError] = useState('')
@@ -165,7 +167,10 @@ export default function Stock() {
                       </button>
                       <button
                         className="btn small danger"
-                        onClick={() => confirm(`Delete "${p.name}"?`) && dispatch({ type: 'DELETE_PRODUCT', id: p.id })}
+                        onClick={async () =>
+                          (await ask({ message: `Delete "${p.name}"?`, yes: 'Delete', no: 'Keep it' })) &&
+                          dispatch({ type: 'DELETE_PRODUCT', id: p.id })
+                        }
                       >
                         Delete
                       </button>

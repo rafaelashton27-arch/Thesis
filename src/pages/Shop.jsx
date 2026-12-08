@@ -99,7 +99,7 @@ export default function Shop({ cart, setCart, goToOrders }) {
 
   return (
     <>
-      <PageHeader title="Pet Shop" subtitle="Stock shown here is live. Items are reserved as soon as you place an order." />
+      <PageHeader title="Pet Shop" subtitle="Stock updates as you add to cart. Items are reserved once you place the order." />
 
       <div className="grid shop">
         <div>
@@ -128,11 +128,11 @@ export default function Shop({ cart, setCart, goToOrders }) {
                   <div className="muted small">{p.category}</div>
                   <div className="product-row">
                     <strong>{peso(p.price)}</strong>
-                    <StockBadge product={p} />
+                    <StockBadge product={{ ...p, stock: Math.max(left, 0) }} />
                   </div>
-                  <div className="small muted">{p.stock} available</div>
+                  <div className="small muted">{Math.max(left, 0)} available</div>
                   <button className="btn primary small" disabled={left <= 0} onClick={() => add(p)}>
-                    {p.stock === 0 ? 'Out of stock' : left <= 0 ? 'Max in cart' : 'Add to cart'}
+                    {p.stock === 0 ? 'Out of stock' : left <= 0 ? 'All in your cart' : 'Add to cart'}
                   </button>
                 </div>
               )
@@ -204,24 +204,21 @@ export default function Shop({ cart, setCart, goToOrders }) {
               Contact number
               <input
                 type="tel"
-                inputMode="tel"
-                maxLength={17}
-                placeholder="0917 123 4567"
+                inputMode="numeric"
+                placeholder="09XXXXXXXXX"
                 value={checkout.contact}
-                onChange={(e) => setC('contact', e.target.value.replace(/[^\d+ ()-]/g, ''))}
+                onChange={(e) =>
+                  // digits only, 11 at most; a pasted +63 number becomes 09...
+                  setC('contact', normalizeContact(e.target.value).replace(/\D/g, '').slice(0, 11))
+                }
               />
+              <span className="muted small">{checkout.contact.length}/11 digits</span>
               <FieldError>{errors.contact}</FieldError>
             </label>
-            <label>
-              Payment
-              <select value={checkout.payment} onChange={(e) => setC('payment', e.target.value)}>
-                {checkout.fulfillment === 'delivery' ? (
-                  <option>Cash on delivery</option>
-                ) : (
-                  <option>Pay at store</option>
-                )}
-              </select>
-            </label>
+            <div>
+              <div className="label-text">Payment</div>
+              <div className="static-field">{checkout.payment}</div>
+            </div>
 
             <div className="totals">
               <div>

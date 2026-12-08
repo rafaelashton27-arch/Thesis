@@ -1,8 +1,10 @@
 import { useStore } from '../store'
+import { useConfirm } from '../components/Confirm'
 import { PageHeader } from '../components/ui'
 
 export default function Users() {
   const { state, dispatch, user: me } = useStore()
+  const ask = useConfirm()
 
   return (
     <>
@@ -35,9 +37,9 @@ export default function Users() {
                   ) : (
                     <select
                       value={u.role}
-                      onChange={(e) => {
+                      onChange={async (e) => {
                         const role = e.target.value
-                        if (confirm(`Change ${u.name}'s role to ${role}?`))
+                        if (await ask({ message: `Change ${u.name}'s role to ${role}?`, yes: 'Change role', no: 'Keep role' }))
                           dispatch({ type: 'SET_USER_ROLE', id: u.id, role })
                       }}
                     >
