@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { useStore } from '../store'
 import { fmtDate } from '../utils'
 import { StatusBadge, Empty, PageHeader } from '../components/ui'
+import { nextApptStatuses } from '../validation'
 
 const STATUSES = ['Pending', 'Confirmed', 'Completed', 'Cancelled']
 
@@ -63,9 +64,14 @@ export default function ManageAppointments() {
                   <td>
                     <select
                       value={a.status}
-                      onChange={(e) => dispatch({ type: 'SET_APPT_STATUS', id: a.id, status: e.target.value })}
+                      disabled={nextApptStatuses(a).length === 0}
+                      onChange={(e) => {
+                        const status = e.target.value
+                        if (status === 'Cancelled' && !confirm(`Cancel appointment ${a.id}?`)) return
+                        dispatch({ type: 'SET_APPT_STATUS', id: a.id, status })
+                      }}
                     >
-                      {STATUSES.map((s) => (
+                      {[a.status, ...nextApptStatuses(a)].map((s) => (
                         <option key={s}>{s}</option>
                       ))}
                     </select>

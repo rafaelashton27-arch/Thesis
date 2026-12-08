@@ -30,6 +30,14 @@ export function Stat({ label, value, tone }) {
   )
 }
 
+export function FieldError({ children }) {
+  return children ? (
+    <span className="field-error" role="alert">
+      {children}
+    </span>
+  ) : null
+}
+
 export function Empty({ children }) {
   return <p className="empty">{children}</p>
 }

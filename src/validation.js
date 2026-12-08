@@ -1,0 +1,157 @@
+// All input rules in one place. Each function returns an error message, or '' when the value is valid.
+// The database enforces the same rules (supabase/validations.sql). Change both together.
+import { SERVICES, VETS, SLOTS, PET_TYPES, CATEGORIES } from './data/seed'
+import { todayISO, dateISO } from './utils'
+
+export const LIMITS = {
+  nameMin: 2,
+  nameMax: 60,
+  passwordMin: 8,
+  passwordMax: 72,
+  petNameMax: 30,
+  notesMax: 300,
+  bookingDaysAhead: 60,
+  addressMin: 10,
+  addressMax: 200,
+  productNameMax: 80,
+  priceMax: 100000,
+  stockMax: 100000,
+}
+
+// trim and collapse repeated spaces
+export const clean = (s) => String(s ?? '').trim().replace(/\s+/g, ' ')
+
+// true when an object of { field: message } has no messages
+export const isValid = (errors) => !Object.values(errors).some(Boolean)
+
+const NAME_RE = /^\p{L}[\p{L}\p{M} .'’-]*$/u
+
+export const nameError = (value) => {
+  const v = clean(value)
+  if (!v) return 'Enter your full name.'
+  if (v.length < LIMITS.nameMin || v.length > LIMITS.nameMax)
+    return `Name must be ${LIMITS.nameMin} to ${LIMITS.nameMax} characters.`
+  if (!NAME_RE.test(v)) return "Use letters, spaces, periods, apostrophes and hyphens only."
+  return ''
+}
+
+export const emailError = (value) => {
+  const v = String(value ?? '').trim()
+  if (!v) return 'Enter your email.'
+  if (v.length > 254 || !/^[^\s@]+@[^\s@.]+(\.[^\s@.]+)*\.[^\s@.]{2,}$/.test(v)) return 'Enter a valid email address.'
+  return ''
+}
+
+// Strict rules apply to new passwords only, so existing accounts can still log in.
+export const newPasswordError = (v) => {
+  if (!v) return 'Enter a password.'
+  if (v.length < LIMITS.passwordMin) return `Password must be at least ${LIMITS.passwordMin} characters.`
+  if (v.length > LIMITS.passwordMax) return `Password must be at most ${LIMITS.passwordMax} characters.`
+  if (!/[A-Za-z]/.test(v) || !/\d/.test(v)) return 'Password needs at least one letter and one number.'
+  return ''
+}
+
+export const petNameError = (value) => {
+  const v = clean(value)
+  if (!v) return "Enter your pet's name."
+  if (v.length > LIMITS.petNameMax) return `Pet name must be at most ${LIMITS.petNameMax} characters.`
+  if (!/^[\p{L}\p{M}\p{N} .'’-]+$/u.test(v) || !/\p{L}/u.test(v))
+    return 'Pet name needs a letter and cannot contain symbols.'
+  return ''
+}
+
+// A slot on today's date is closed once its start time has passed.
+export const slotPassed = (date, time, now = new Date()) => new Date(`${date}T${time}:00`) <= now
+
+export const dateError = (date) => {
+  if (!date) return 'Choose a date.'
+  if (date < todayISO()) return 'Choose today or a future date.'
+  if (date > dateISO(LIMITS.bookingDaysAhead))
+    return `You can book up to ${LIMITS.bookingDaysAhead} days ahead.`
+  return ''
+}
+
+export const bookingErrors = (f) => ({
+  petName: petNameError(f.petName),
+  petType: PET_TYPES.includes(f.petType) ? '' : 'Choose a pet type.',
+  service: SERVICES.some((s) => s.name === f.service) ? '' : 'Choose a service.',
+  vet: VETS.includes(f.vet) ? '' : 'Choose a veterinarian.',
+  date: dateError(f.date),
+  time: !SLOTS.includes(f.time)
+    ? 'Choose a time slot.'
+    : !dateError(f.date) && slotPassed(f.date, f.time)
+      ? 'That time has already passed.'
+      : '',
+  notes: clean(f.notes).length > LIMITS.notesMax ? `Notes must be at most ${LIMITS.notesMax} characters.` : '',
+})
+
+// Accepts 0917 123 4567, 0917-123-4567 or +63 917 123 4567 and returns 09171234567.
+export const normalizeContact = (v) =>
+  String(v ?? '')
+    .replace(/[\s()-]/g, '')
+    .replace(/^\+?63(?=9)/, '0')
+
+export const contactError = (v) => {
+  if (!String(v ?? '').trim()) return 'Enter a contact number.'
+  if (!/^09\d{9}$/.test(normalizeContact(v))) return 'Enter a valid PH mobile number, e.g. 0917 123 4567.'
+  return ''
+}
+
+export const addressError = (value) => {
+  const v = clean(value)
+  if (!v) return 'Enter a delivery address.'
+  if (v.length < LIMITS.addressMin) return 'Enter a complete address (house no., street, barangay, city).'
+  if (v.length > LIMITS.addressMax) return `Address must be at most ${LIMITS.addressMax} characters.`
+  if (!/\p{L}/u.test(v)) return 'Address must include a street or place name.'
+  return ''
+}
+
+const wholeNumberError = (value, label) => {
+  const v = String(value ?? '').trim()
+  if (!v) return `Enter the ${label}.`
+  if (!/^\d+$/.test(v)) return `The ${label} must be a whole number, 0 or more.`
+  if (Number(v) > LIMITS.stockMax) return `The ${label} cannot exceed ${LIMITS.stockMax.toLocaleString()}.`
+  return ''
+}
+
+export const productErrors = (p, products) => {
+  const name = clean(p.name)
+  const price = String(p.price ?? '').trim()
+  const duplicate = products.some((x) => x.id !== p.id && clean(x.name).toLowerCase() === name.toLowerCase())
+  return {
+    name:
+      name.length < 2 || name.length > LIMITS.productNameMax
+        ? `Name must be 2 to ${LIMITS.productNameMax} characters.`
+        : duplicate
+          ? 'A product with this name already exists.'
+          : '',
+    category: CATEGORIES.includes(p.category) ? '' : 'Choose a category.',
+    price:
+      !/^\d+(\.\d{1,2})?$/.test(price) || !(Number(price) > 0)
+        ? 'Enter a price above 0, with up to 2 decimals.'
+        : Number(price) > LIMITS.priceMax
+          ? `Price cannot exceed ${LIMITS.priceMax.toLocaleString()}.`
+          : '',
+    stock: wholeNumberError(p.stock, 'stock'),
+    reorderLevel: wholeNumberError(p.reorderLevel, 'reorder level'),
+  }
+}
+
+// ---- status steps: only these moves are allowed ----
+export const APPT_NEXT = {
+  Pending: ['Confirmed', 'Cancelled'],
+  Confirmed: ['Completed', 'Cancelled'],
+  Completed: [],
+  Cancelled: [],
+}
+
+export const nextApptStatuses = (a) =>
+  APPT_NEXT[a.status].filter(
+    (s) => !(s === 'Completed' && a.date > todayISO()) && !(s === 'Confirmed' && a.date < todayISO())
+  )
+
+export const nextOrderStatuses = (o) => {
+  const handover = o.fulfillment === 'delivery' ? 'Out for Delivery' : 'Ready for Pickup'
+  const next = { Pending: 'Preparing', Preparing: handover, [handover]: 'Completed' }[o.status]
+  return next ? [next, 'Cancelled'] : []
+}

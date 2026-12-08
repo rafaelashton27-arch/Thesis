@@ -37,7 +37,10 @@ export default function MyOrders() {
                 {o.status === 'Pending' && (
                   <button
                     className="btn small danger"
-                    onClick={() => dispatch({ type: 'SET_ORDER_STATUS', id: o.id, status: 'Cancelled' })}
+                    onClick={() =>
+                      confirm(`Cancel order ${o.id}?`) &&
+                      dispatch({ type: 'SET_ORDER_STATUS', id: o.id, status: 'Cancelled' })
+                    }
                   >
                     Cancel order
                   </button>
