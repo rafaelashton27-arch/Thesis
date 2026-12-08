@@ -210,3 +210,30 @@ tr:last-child td { border-bottom: 0; }
 .notif-item > span:last-child, .notif-low { flex-direction: column; }
 .notif-item > span:last-child { display: flex; gap: 2px; }
 .notif-low { gap: 2px; background: var(--warn-bg); }
+
+/* tables: every cell centred vertically, buttons stay on one line */
+th, td { vertical-align: middle; }
+th { white-space: nowrap; }
+tbody tr { height: 60px; }
+td .row, td .qty { flex-wrap: nowrap; gap: 6px; }
+td .badge, td .role { display: inline-block; white-space: nowrap; }
+td select { min-width: 160px; }
+.page-header { align-items: center; }
+.page-header > select { width: auto; min-width: 180px; }
+
+/* dashboard: even rows of cards */
+.stats { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.stats + .grid.two { align-items: stretch; }
+@media (max-width: 700px) { .stats { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+
+/* standard bell icon */
+.notif-bell { display: grid; place-items: center; width: 36px; height: 36px; border-radius: 50%; color: var(--text); }
+.notif-bell:hover { background: var(--bg); }
+.notif-count { top: 0; right: 0; }
+
+/* pop-up forms */
+.form-modal { width: min(420px, calc(100vw - 32px)); max-height: calc(100vh - 32px); padding: 20px 24px 24px; }
+.form-modal-head { display: flex; justify-content: space-between; align-items: center; margin-bottom: 12px; }
+.form-modal-head h2 { margin: 0; font-size: 1.15rem; }
+.form-modal-x { background: none; border: none; font-size: 1.5rem; line-height: 1; cursor: pointer; color: var(--muted); }
+.form-modal-actions { display: flex; justify-content: flex-end; gap: 8px; }
