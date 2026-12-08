@@ -260,6 +260,28 @@ $$;
 revoke all on function public.set_order_archived(text, boolean) from public, anon;
 grant execute on function public.set_order_archived(text, boolean) to authenticated;
 
+-- Archived orders are the admin's: staff only see orders that are not archived.
+-- Customers always see their own orders; the admin sees everything.
+drop policy if exists "orders: read" on public.orders;
+create policy "orders: read" on public.orders
+  for select to authenticated
+  using (
+    customer_id = auth.uid()
+    or public.app_role() = 'admin'
+    or (public.app_role() = 'staff' and archived_at is null)
+  );
+
+drop policy if exists "order_items: read" on public.order_items;
+create policy "order_items: read" on public.order_items
+  for select to authenticated
+  using (exists (
+    select 1 from public.orders o
+    where o.id = order_items.order_id
+      and (o.customer_id = auth.uid()
+           or public.app_role() = 'admin'
+           or (public.app_role() = 'staff' and o.archived_at is null))
+  ));
+
 -- ---------- REAL-TIME ---------------------------------------------------
 do $$
 begin
