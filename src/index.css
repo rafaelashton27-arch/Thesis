@@ -308,3 +308,64 @@ tbody tr { transition: background-color 0.12s; }
 tbody tr:hover td { background: var(--row-hover); }
 tbody tr:has(td.empty):hover td { background: transparent; }
 td .small.muted { margin-top: 2px; }
+
+/* ===== alignment pass ===== */
+
+/* content starts right beside the sidebar, same gap on every page, no floating centre column */
+.content { max-width: none; margin: 0; padding: 28px 32px 40px; }
+
+/* one vertical rhythm: header, stat row and card grid share the same 16px gap */
+.page-header { margin-bottom: 20px; min-height: 52px; }
+.page-header p { margin-top: 4px; }
+.stats { gap: 16px; }
+.stat { display: flex; flex-direction: column; gap: 4px; padding: 18px 20px; box-shadow: var(--shadow-xs); }
+.stat-value { line-height: 1.15; font-variant-numeric: tabular-nums; }
+.grid.two { gap: 16px; }
+.card { padding: 20px; box-shadow: var(--shadow-xs); }
+
+/* card titles and their link sit on one line, same height on every card */
+.card-head { min-height: 32px; margin-bottom: 12px; padding-bottom: 12px; border-bottom: 1px solid var(--line); }
+.card-head .link { font-size: 0.88rem; font-weight: 600; text-decoration: none; }
+.card-head .link:hover { text-decoration: underline; }
+
+/* list rows: same height and padding everywhere */
+.list-item { min-height: 52px; padding: 10px 0; }
+.list-head { min-height: 0; padding: 0 0 8px; font-size: 0.72rem; font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase; color: var(--muted); }
+
+/* dashboard lists as real columns, so numbers line up row to row */
+.restock-row { display: grid; grid-template-columns: minmax(0, 1fr) 70px 90px; }
+.restock-row > :not(:first-child) { text-align: right; font-variant-numeric: tabular-nums; }
+.order-row { display: grid; grid-template-columns: minmax(0, 1fr) auto 128px; }
+.order-total { font-variant-numeric: tabular-nums; }
+.order-row .badge { justify-self: end; }
+.text-bad { color: var(--bad); }
+.text-warn { color: var(--warn); }
+
+/* badges: same height and centred text, so a column of them lines up */
+.badge { display: inline-flex; align-items: center; justify-content: center; min-height: 24px; line-height: 1; }
+td .badge { display: inline-flex; }
+
+/* sidebar: icon + label rows, no stray outline after a click */
+.sidebar { width: 220px; padding: 20px 12px; gap: 2px; }
+.sidebar button { align-items: center; justify-content: flex-start; gap: 10px; min-height: 42px; font-weight: 500; }
+.sidebar button .nav-icon { flex-shrink: 0; opacity: 0.8; }
+.sidebar button.active .nav-icon { opacity: 1; }
+.sidebar button .count { margin-left: auto; }
+.sidebar button:focus { outline: none; }
+.sidebar button:focus-visible { box-shadow: var(--ring); }
+.sidebar button.active { font-weight: 600; box-shadow: var(--shadow-xs); }
+.topbar { padding: 0 32px 0 24px; }
+
+@media (max-width: 900px) {
+  .content { padding: 16px; }
+  .sidebar { width: 100%; padding: 8px; }
+  .sidebar button { min-height: 38px; white-space: nowrap; }
+  .order-row { grid-template-columns: minmax(0, 1fr) auto; }
+  .order-row .order-total { display: none; }
+}
+
+/* appointments: status plus "Ongoing", and the hint under the action */
+.status-cell { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.badge.ongoing { background: var(--info-bg); color: var(--info); }
+.badge.ongoing::before { content: ''; width: 6px; height: 6px; margin-right: 5px; border-radius: 50%; background: currentColor; animation: pulse 1.6s infinite; }
+td .row + .small.muted { margin-top: 6px; }

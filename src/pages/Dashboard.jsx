@@ -38,12 +38,16 @@ export default function Dashboard({ goTo }) {
             <p className="empty">All products are above their reorder level.</p>
           ) : (
             <div className="list">
+              <div className="list-item restock-row list-head">
+                <span>Product</span>
+                <span>Left</span>
+                <span>Reorder at</span>
+              </div>
               {lowStock.map((p) => (
-                <div className="list-item" key={p.id}>
+                <div className="list-item restock-row" key={p.id}>
                   <span>{p.name}</span>
-                  <span>
-                    <strong>{p.stock}</strong> left <span className="muted small">(reorder at {p.reorderLevel})</span>
-                  </span>
+                  <strong className={p.stock === 0 ? 'text-bad' : 'text-warn'}>{p.stock}</strong>
+                  <span className="muted">{p.reorderLevel}</span>
                 </div>
               ))}
             </div>
@@ -62,13 +66,14 @@ export default function Dashboard({ goTo }) {
           ) : (
             <div className="list">
               {state.orders.slice(0, 5).map((o) => (
-                <div className="list-item" key={o.id}>
+                <div className="list-item order-row" key={o.id}>
                   <div>
-                    <strong>{o.id}</strong> <span className="muted small">{o.customerName}</span>
+                    <strong>{o.id}</strong>
                     <div className="small muted">
-                      {o.fulfillment === 'delivery' ? 'Delivery' : 'Pickup'} · {peso(o.total)}
+                      {o.customerName} · {o.fulfillment === 'delivery' ? 'Delivery' : 'Pickup'}
                     </div>
                   </div>
+                  <strong className="order-total">{peso(o.total)}</strong>
                   <StatusBadge status={o.status} />
                 </div>
               ))}

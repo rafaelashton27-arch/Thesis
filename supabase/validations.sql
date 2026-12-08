@@ -145,8 +145,10 @@ begin
   if new.status = 'Confirmed' and old.appt_date < v_today then
     raise exception 'A past appointment cannot be confirmed.';
   end if;
-  if new.status = 'Completed' and old.appt_date > v_today then
-    raise exception 'A future appointment cannot be marked completed.';
+  -- completed only once the appointment's time has started (clinic time)
+  if new.status = 'Completed'
+     and old.appt_date + old.appt_time::time > (now() at time zone 'Asia/Manila') then
+    raise exception 'An appointment can only be marked completed once it has started.';
   end if;
   return new;
 end;
