@@ -112,3 +112,24 @@ export function PasswordInput(props) {
     </div>
   )
 }
+
+// A box for amounts and quantities. Letters, minus signs and extra decimals are refused as they are
+// typed or pasted, so only plain numbers (with up to `decimals` decimal places) ever get in.
+export function NumberInput({ value, onChange, decimals = 0, max, ...props }) {
+  const pattern = decimals > 0 ? new RegExp(String.raw`^\d*(\.\d{0,${decimals}})?$`) : /^\d*$/
+  return (
+    <input
+      {...props}
+      type="text"
+      inputMode={decimals > 0 ? 'decimal' : 'numeric'}
+      autoComplete="off"
+      value={value}
+      onChange={(e) => {
+        const next = e.target.value.replace(/\s/g, '')
+        if (!pattern.test(next)) return // a letter, sign or extra decimal: keep the old value
+        if (max != null && next !== '' && Number(next) > max) return
+        onChange(next)
+      }}
+    />
+  )
+}

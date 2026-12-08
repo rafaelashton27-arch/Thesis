@@ -2,7 +2,7 @@ import { useState } from 'react'
 import { useStore } from '../store'
 import { useConfirm } from '../components/Confirm'
 import { peso, stockStatus } from '../utils'
-import { StockBadge, PageHeader, FieldError } from '../components/ui'
+import { StockBadge, PageHeader, FieldError, NumberInput } from '../components/ui'
 import Modal from '../components/Modal'
 import FormModal from '../components/FormModal'
 import { LIMITS, clean, isValid, productErrors, categoryError } from '../validation'
@@ -214,18 +214,18 @@ export default function Stock() {
             <div className="row">
               <label>
                 Price (₱)
-                <input type="number" min="0.01" step="0.01" value={editing.price} onChange={(e) => change('price', e.target.value)} />
+                <NumberInput decimals={2} max={LIMITS.priceMax} placeholder="0.00" value={editing.price} onChange={(v) => change('price', v)} />
                 <FieldError>{errors.price}</FieldError>
               </label>
               <label>
                 Stock
-                <input type="number" min="0" step="1" value={editing.stock} onChange={(e) => change('stock', e.target.value)} />
+                <NumberInput max={LIMITS.stockMax} placeholder="0" value={editing.stock} onChange={(v) => change('stock', v)} />
                 <FieldError>{errors.stock}</FieldError>
               </label>
             </div>
             <label>
               Reorder level
-              <input type="number" min="0" step="1" value={editing.reorderLevel} onChange={(e) => change('reorderLevel', e.target.value)} />
+              <NumberInput max={LIMITS.stockMax} placeholder="0" value={editing.reorderLevel} onChange={(v) => change('reorderLevel', v)} />
               <FieldError>{errors.reorderLevel}</FieldError>
             </label>
             <div className="form-modal-actions">

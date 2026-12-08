@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { useStore } from '../store'
 import { useConfirm } from './Confirm'
-import { FieldError } from './ui'
+import { FieldError, NumberInput } from './ui'
 import FormModal from './FormModal'
 import { clean, LIMITS } from '../validation'
 import { peso, fmtTime, todayISO } from '../utils'
@@ -33,9 +33,16 @@ const KINDS = {
     save: 'SAVE_SLOT',
     remove: 'DELETE_SLOT',
     field: 'time',
-    hint: 'Slots run from 7:00 AM to 8:00 PM, at least 1 hour apart.',
+    hint: 'Slots run from 7:00 AM to 8:00 PM; times less than 1 hour from another slot are greyed out.',
   },
 }
+
+// slot times customers can be offered: every 30 minutes from 7:00 AM to 8:00 PM (the database allows the same range)
+const OPEN_MIN = 7 * 60
+const CLOSE_MIN = 20 * 60
+const toMin = (hhmm) => Number(hhmm.slice(0, 2)) * 60 + Number(hhmm.slice(3, 5))
+const toHHMM = (m) => `${String(Math.floor(m / 60)).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`
+const SLOT_CHOICES = Array.from({ length: (CLOSE_MIN - OPEN_MIN) / 30 + 1 }, (_, i) => toHHMM(OPEN_MIN + i * 30))
 
 const BLANK = { id: null, name: '', price: '', time: '' }
 
@@ -46,6 +53,7 @@ const labelOf = (kind, item) => (kind === 'slots' ? fmtTime(item.time) : item.na
 const formError = (kind, f, list) => {
   if (kind === 'slots') {
     if (!/^\d{2}:\d{2}$/.test(f.time)) return 'Choose a time.'
+    if (toMin(f.time) < OPEN_MIN || toMin(f.time) > CLOSE_MIN) return 'Time slots must be between 7:00 AM and 8:00 PM.'
     if (list.some((s) => s.id !== f.id && s.time === f.time)) return 'That time slot already exists.'
     return ''
   }
@@ -164,19 +172,29 @@ export default function ClinicListModal({ kind, onClose, onDone }) {
   const fields = (f, set, clearErr, autoFocus, labelPrefix) => (
     <>
       {kind === 'slots' ? (
-        <input
-          type="time"
+        <select
           autoFocus={autoFocus}
           aria-label={`${labelPrefix} time`}
-          min="07:00"
-          max="20:00"
-          step="60"
           value={f.time}
           onChange={(e) => {
             set({ ...f, time: e.target.value })
             clearErr('')
           }}
-        />
+        >
+          <option value="" disabled>
+            Choose a time
+          </option>
+          {/* an old slot off the 30-minute grid stays visible while it is edited */}
+          {[...new Set([...SLOT_CHOICES, ...(f.time ? [f.time] : [])])].sort().map((t) => {
+            const clash = list.find((x) => x.id !== f.id && Math.abs(toMin(x.time) - toMin(t)) < 60)
+            return (
+              <option key={t} value={t} disabled={!!clash}>
+                {fmtTime(t)}
+                {clash ? (clash.time === t ? ' (already a slot)' : ` (too close to ${fmtTime(clash.time)})`) : ''}
+              </option>
+            )
+          })}
+        </select>
       ) : (
         <input
           autoFocus={autoFocus}
@@ -191,18 +209,15 @@ export default function ClinicListModal({ kind, onClose, onDone }) {
         />
       )}
       {kind === 'services' && (
-        <input
+        <NumberInput
           className="cat-price"
-          type="number"
-          inputMode="decimal"
-          min="1"
+          decimals={2}
           max={LIMITS.priceMax}
-          step="0.01"
           aria-label={`${labelPrefix} price`}
           placeholder="Price"
           value={f.price}
-          onChange={(e) => {
-            set({ ...f, price: e.target.value })
+          onChange={(v) => {
+            set({ ...f, price: v })
             clearErr('')
           }}
         />
