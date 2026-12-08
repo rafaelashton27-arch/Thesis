@@ -149,7 +149,7 @@ begin
   if not exists (select 1 from public.services s where s.name = new.service) then
     raise exception 'Choose a valid service.';
   end if;
-  if not exists (select 1 from public.vets v where v.name = new.vet) then
+  if not exists (select 1 from public.vets v where v.name = new.vet and v.resigned_at is null) then
     raise exception 'Choose a valid veterinarian.';
   end if;
   if not exists (select 1 from public.time_slots t where t.slot_time = new.appt_time) then

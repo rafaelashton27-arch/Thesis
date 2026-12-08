@@ -429,14 +429,14 @@ td .row + .small.muted { margin-top: 6px; }
 
 /* ---------- categories pop-up (rename / delete) ---------- */
 .cat-add { display: flex; gap: 8px; }
-.cat-add input { flex: 1; min-width: 0; }
+.cat-add input, .cat-add select { flex: 1; min-width: 0; }
 .cat-list { list-style: none; margin: 16px 0 8px; padding: 0; border: 1px solid var(--line); border-radius: 10px; max-height: min(320px, 45vh); overflow-y: auto; }
 .cat-list li { padding: 10px 12px; border-top: 1px solid var(--line); }
 .cat-list li:first-child { border-top: none; }
 .cat-list li:hover { background: var(--row-hover); }
 .cat-row, .cat-edit { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
 .cat-row .row, .cat-edit .row { flex-wrap: nowrap; flex-shrink: 0; }
-.cat-edit input { flex: 1; min-width: 0; }
+.cat-edit input, .cat-edit select { flex: 1; min-width: 0; }
 .cat-list + .small { margin-bottom: 16px; }
 .cat-add .cat-price, .cat-edit .cat-price { flex: 0 0 110px; width: 110px; }
 .cat-list ~ .small { margin-bottom: 16px; }
@@ -494,3 +494,8 @@ td .row + .small.muted { margin-top: 6px; }
 @keyframes sk-shimmer { 0% { background-position: 100% 0; } 100% { background-position: -100% 0; } }
 @media (prefers-reduced-motion: reduce) { .sk { animation: none; } }
 .sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; border: 0; }
+
+/* ---------- Resign a veterinarian (Veterinarians pop-up) ---------- */
+.resign-panel { display: grid; gap: 8px; margin-top: 10px; padding: 10px 12px; border: 1px solid var(--line); border-radius: 10px; background: var(--bg); }
+.resign-panel label { display: grid; gap: 4px; font-size: 13px; }
+.cat-row strong + .badge { margin-left: 6px; vertical-align: middle; }

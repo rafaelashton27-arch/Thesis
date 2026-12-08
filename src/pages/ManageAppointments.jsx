@@ -46,6 +46,11 @@ export default function ManageAppointments() {
     if (ok) dispatch({ type: 'SET_APPT_STATUS', id: a.id, status })
   }
 
+  // upcoming appointments still under a resigned vet need staff to reschedule or cancel them
+  const resignedVets = new Set(state.vets.filter((v) => v.resigned).map((v) => v.name))
+  const needsNewVet = (a) =>
+    resignedVets.has(a.vet) && ['Pending', 'Confirmed'].includes(a.status) && !apptStarted(a, now)
+
   // matches the appointment number, customer, pet, service or vet
   const query = search.trim().toLowerCase()
   const matches = (a) =>
@@ -130,7 +135,16 @@ export default function ManageAppointments() {
                     {a.notes && <div className="small muted">{a.notes}</div>}
                   </td>
                   <td>{a.service}</td>
-                  <td>{a.vet}</td>
+                  <td>
+                    {a.vet}
+                    {needsNewVet(a) && (
+                      <div className="small">
+                        <span className="badge bad" title="This veterinarian has resigned and the replacement was busy at this time. Cancel it or arrange another time with the customer.">
+                          Vet resigned
+                        </span>
+                      </div>
+                    )}
+                  </td>
                   <td>
                     {fmtDate(a.date)}
                     <div className="small muted">{fmtTime(a.time)}</div>
