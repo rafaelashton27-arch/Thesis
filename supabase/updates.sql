@@ -53,6 +53,8 @@ select distinct p.category from public.products p
 where not exists (select 1 from public.categories c where lower(c.name) = lower(p.category));
 
 alter table public.categories enable row level security;
+-- newer Supabase projects do not give the API access to new tables automatically
+grant select, insert on public.categories to authenticated;
 
 drop policy if exists "categories: read" on public.categories;
 create policy "categories: read" on public.categories

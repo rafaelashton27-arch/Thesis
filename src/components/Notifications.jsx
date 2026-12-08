@@ -1,9 +1,21 @@
 import { useEffect, useRef, useState } from 'react'
 import { useStore } from '../store'
-import { fmtDateTime, stockStatus } from '../utils'
+import { fmtDate, fmtTime, fmtDateTime, peso, stockStatus } from '../utils'
 
 const ICON = { appointment: '📅', order: '📦', stock: '⚠️' }
 const isCancelled = (n) => /cancelled/i.test(n.title)
+const byClinic = (x) => x.status === 'Cancelled' && (x.cancelledBy === 'staff' || x.cancelledBy === 'admin')
+
+// Customers: build "cancelled by the clinic" notices from their own orders and appointments,
+// so they show even if the database notification is missing. Read state is kept in this browser.
+const seenKey = (userId) => `vetcare-seen-cancels-${userId}`
+const loadSeen = (userId) => {
+  try {
+    return new Set(JSON.parse(localStorage.getItem(seenKey(userId)) || '[]'))
+  } catch {
+    return new Set()
+  }
+}
 
 // Bell in the top bar. goTo(kind) opens the page related to a notification.
 export default function Notifications({ goTo }) {
@@ -11,7 +23,38 @@ export default function Notifications({ goTo }) {
   const [open, setOpen] = useState(false)
   const box = useRef(null)
 
-  const list = state.notifications
+  const [seen, setSeen] = useState(() => loadSeen(user.id))
+  const markSeen = (ids) =>
+    setSeen((old) => {
+      const next = new Set([...old, ...ids])
+      localStorage.setItem(seenKey(user.id), JSON.stringify([...next]))
+      return next
+    })
+
+  const cancels =
+    user.role === 'customer'
+      ? [
+          ...state.appointments
+            .filter((a) => a.customerId === user.id && byClinic(a))
+            .map((a) => ({
+              id: 'cancel-' + a.id,
+              kind: 'appointment',
+              title: 'Appointment cancelled',
+              message: `The clinic ${a.cancelledBy} cancelled your ${a.service} appointment for ${a.petName} on ${fmtDate(a.date)} at ${fmtTime(a.time)}.`,
+            })),
+          ...state.orders
+            .filter((o) => o.customerId === user.id && byClinic(o))
+            .map((o) => ({
+              id: 'cancel-' + o.id,
+              kind: 'order',
+              title: 'Order cancelled',
+              message: `The clinic ${o.cancelledBy} cancelled your order ${o.id} (${peso(o.total)}).`,
+            })),
+        ].map((c) => ({ ...c, read: seen.has(c.id), local: true }))
+      : []
+
+  // the built notices replace the database's cancellation messages, so nothing shows twice
+  const list = [...cancels, ...state.notifications.filter((n) => !(cancels.length && n.title.endsWith(' cancelled')))]
   const unread = list.filter((n) => !n.read).length
   const low = user.role === 'admin' ? state.products.filter((p) => stockStatus(p) !== 'in') : []
 
@@ -64,7 +107,14 @@ export default function Notifications({ goTo }) {
           <div className="notif-head">
             <strong>Notifications</strong>
             {unread > 0 && (
-              <button type="button" className="link" onClick={() => dispatch({ type: 'READ_NOTIFICATIONS' })}>
+              <button
+                type="button"
+                className="link"
+                onClick={() => {
+                  markSeen(cancels.map((c) => c.id))
+                  if (state.notifications.some((n) => !n.read)) dispatch({ type: 'READ_NOTIFICATIONS' })
+                }}
+              >
                 Mark all as read
               </button>
             )}
@@ -90,7 +140,8 @@ export default function Notifications({ goTo }) {
                 key={n.id}
                 className={`notif-item ${n.read ? '' : 'unread'} ${isCancelled(n) ? 'cancelled' : ''}`}
                 onClick={() => {
-                  if (!n.read) dispatch({ type: 'READ_NOTIFICATIONS', id: n.id })
+                  if (n.local) markSeen([n.id])
+                  else if (!n.read) dispatch({ type: 'READ_NOTIFICATIONS', id: n.id })
                   visit(n.kind)
                 }}
               >
@@ -98,7 +149,7 @@ export default function Notifications({ goTo }) {
                 <span>
                   <strong>{n.title}</strong>
                   <span>{n.message}</span>
-                  <small className="muted">{fmtDateTime(n.createdAt)}</small>
+                  {n.createdAt && <small className="muted">{fmtDateTime(n.createdAt)}</small>}
                 </span>
               </button>
             ))
