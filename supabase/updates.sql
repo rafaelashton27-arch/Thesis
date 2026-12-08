@@ -616,6 +616,82 @@ revoke all on function public.rehire_vet(uuid) from public, anon;
 grant execute on function public.resign_vet(uuid, uuid) to authenticated;
 grant execute on function public.rehire_vet(uuid) to authenticated;
 
+-- ---------- RESCHEDULE APPOINTMENTS ---------------------------------------
+-- Staff can move any upcoming Pending/Confirmed appointment to another date, time or vet (the customer
+-- is notified). A customer can move their own until 24 hours before it starts (same cut-off as
+-- cancelling); the admin and staff are notified. Admins only view appointments.
+create or replace function public.reschedule_appointment(p_id text, p_date date, p_time text, p_vet text)
+returns void language plpgsql security definer set search_path = public as $$
+declare
+  a public.appointments;
+  r text := public.app_role();
+  v_cancel_hours integer := 24;
+  v_now timestamp := now() at time zone 'Asia/Manila';
+  v_when text;
+begin
+  if auth.uid() is null then raise exception 'Please log in first.'; end if;
+  if not public.is_active() then raise exception 'Your account has been deactivated.'; end if;
+
+  select * into a from public.appointments where id = p_id for update;
+  if not found then raise exception 'Appointment not found.'; end if;
+
+  if r = 'admin' then
+    raise exception 'Admins can view appointments only. Appointments are rescheduled by staff.';
+  elsif r is distinct from 'staff' and a.customer_id is distinct from auth.uid() then
+    raise exception 'You are not allowed to do that.';
+  end if;
+  if a.status not in ('Pending', 'Confirmed') then
+    raise exception 'Only pending or confirmed appointments can be rescheduled.';
+  end if;
+  if a.appt_date + a.appt_time::time <= v_now then
+    raise exception 'This appointment has already started.';
+  end if;
+  if r is distinct from 'staff'
+     and a.appt_date + a.appt_time::time - make_interval(hours => v_cancel_hours) <= v_now then
+    raise exception 'Appointments can only be rescheduled up to % hours before the schedule. Please contact the clinic.', v_cancel_hours;
+  end if;
+
+  if p_date = a.appt_date and p_time = a.appt_time and p_vet = a.vet then
+    raise exception 'Choose a different date, time or veterinarian.';
+  end if;
+  if not exists (select 1 from public.vets where name = p_vet and resigned_at is null) then
+    raise exception 'Choose a valid veterinarian.';
+  end if;
+  if not exists (select 1 from public.time_slots where slot_time = p_time) then
+    raise exception 'Choose a valid time slot.';
+  end if;
+  if p_date + p_time::time <= v_now then raise exception 'That date and time has already passed.'; end if;
+  if p_date > v_now::date + 60 then raise exception 'You can book up to 60 days ahead.'; end if;
+  if exists (select 1 from public.appointments b where b.id <> a.id and b.vet = p_vet and b.appt_date = p_date
+             and b.appt_time = p_time and b.status <> 'Cancelled') then
+    raise exception 'That slot was just taken. Pick another time.';
+  end if;
+  if exists (select 1 from public.appointments b where b.id <> a.id and b.customer_id = a.customer_id
+             and lower(b.pet_name) = lower(a.pet_name) and b.appt_date = p_date and b.appt_time = p_time
+             and b.status <> 'Cancelled') then
+    raise exception 'This pet already has an appointment at that time.';
+  end if;
+
+  update public.appointments set appt_date = p_date, appt_time = p_time, vet = p_vet where id = a.id;
+
+  v_when := to_char(p_date, 'Mon FMDD, YYYY') || ' at ' || to_char(p_time::time, 'FMHH12:MI AM');
+  if r = 'staff' then
+    insert into public.notifications (user_id, kind, title, message)
+    values (a.customer_id, 'appointment', 'Appointment rescheduled',
+      format('The clinic moved your %s appointment for %s to %s with %s.', a.service, a.pet_name, v_when, p_vet));
+  else
+    insert into public.notifications (user_id, kind, title, message)
+    select id, 'appointment', 'Appointment rescheduled',
+      format('%s moved the %s appointment for %s to %s with %s.', a.customer_name, a.service, a.pet_name, v_when, p_vet)
+    from public.profiles where role in ('admin', 'staff') and active;
+  end if;
+exception
+  when unique_violation then raise exception 'That slot was just taken. Pick another time.';
+end;
+$$;
+revoke all on function public.reschedule_appointment(text, date, text, text) from public, anon;
+grant execute on function public.reschedule_appointment(text, date, text, text) to authenticated;
+
 -- ---------- REAL-TIME ---------------------------------------------------
 do $$
 begin

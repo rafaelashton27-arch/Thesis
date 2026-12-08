@@ -79,7 +79,7 @@ const EMPTY = {
 
 // Actions whose pages show their own error message (no top banner needed).
 const HANDLED_BY_PAGE = new Set(['BOOK', 'PLACE_ORDER', 'SAVE_PRODUCT', 'ADD_USER', 'ADD_CATEGORY', 'RENAME_CATEGORY', 'DELETE_CATEGORY',
-  'SAVE_VET', 'DELETE_VET', 'RESIGN_VET', 'REHIRE_VET', 'SAVE_SERVICE', 'DELETE_SERVICE', 'SAVE_SLOT', 'DELETE_SLOT'])
+  'SAVE_VET', 'DELETE_VET', 'RESIGN_VET', 'REHIRE_VET', 'RESCHEDULE_APPT', 'SAVE_SERVICE', 'DELETE_SERVICE', 'SAVE_SLOT', 'DELETE_SLOT'])
 
 const DEACTIVATED = 'Your account has been deactivated. Please contact the clinic.'
 const EMAIL_TAKEN = 'That email is already registered.'
@@ -268,6 +268,8 @@ export function StoreProvider({ children }) {
           }
           return { id: row.id }
         }
+        case 'RESCHEDULE_APPT':
+          return rpc('reschedule_appointment', { p_id: a.id, p_date: a.date, p_time: a.time, p_vet: a.vet })
         case 'SET_APPT_STATUS':
           return rpc('set_appointment_status', { p_id: a.id, p_status: a.status })
         case 'PLACE_ORDER': {
@@ -411,7 +413,7 @@ export function StoreProvider({ children }) {
         return res
       }
       if (res.error && !HANDLED_BY_PAGE.has(a.type)) setError(res.error)
-      if (!res.error && (a.type === 'BOOK' || a.type === 'SET_APPT_STATUS')) {
+      if (!res.error && (a.type === 'BOOK' || a.type === 'SET_APPT_STATUS' || a.type === 'RESCHEDULE_APPT')) {
         live.current?.send({ type: 'broadcast', event: 'slots', payload: {} })
       }
       await refetch()

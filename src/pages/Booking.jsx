@@ -5,6 +5,7 @@ import { PET_TYPES, CANCEL_HOURS_BEFORE } from '../data/seed'
 import { todayISO, dateISO, fmtDate, fmtTime, fmtDateTime, peso } from '../utils'
 import { StatusBadge, Empty, PageHeader, FieldError } from '../components/ui'
 import Modal from '../components/Modal'
+import RescheduleModal from '../components/Reschedule'
 import { supabase } from '../supabaseClient'
 import { LIMITS, clean, isValid, bookingErrors, slotPassed, canCustomerCancel, cancelDeadline } from '../validation'
 
@@ -40,6 +41,7 @@ export default function Booking() {
   const [errors, setErrors] = useState({})
   const [busy, setBusy] = useState(false)
   const [apptSearch, setApptSearch] = useState('')
+  const [moving, setMoving] = useState(null) // the appointment being rescheduled
   const [slots, setSlots] = useState({ key: '', times: [] }) // times taken by any customer
   const [tick, setTick] = useState(0)
   const slotKey = `${form.vet}|${form.date}`
@@ -129,7 +131,7 @@ export default function Booking() {
     <>
       <PageHeader
         title="Book a Vet Appointment"
-        subtitle={`Pick a service, a veterinarian and an open time slot. You can cancel up to ${CANCEL_HOURS_BEFORE} hours before your appointment.`}
+        subtitle={`Pick a service, a veterinarian and an open time slot. You can reschedule or cancel up to ${CANCEL_HOURS_BEFORE} hours before your appointment.`}
       />
 
       <div className="grid two">
@@ -247,6 +249,18 @@ export default function Booking() {
           </button>
         </form>
 
+        {/* outside the booking form: the pop-up has a form of its own */}
+        {moving && (
+          <RescheduleModal
+            appt={moving}
+            onClose={() => setMoving(null)}
+            onDone={(text) => {
+              setMoving(null)
+              setMsg({ type: 'ok', text })
+            }}
+          />
+        )}
+
         <div className="card">
           <div className="card-head">
             <h2>My appointments</h2>
@@ -286,9 +300,17 @@ export default function Booking() {
                       <div className="small muted">by the clinic</div>
                     )}
                     {(a.status === 'Pending' || a.status === 'Confirmed') && !canCustomerCancel(a) && (
-                      <div className="small muted" title={`Cancelling closes ${CANCEL_HOURS_BEFORE} hours before the schedule`}>
-                        Cancellation closed
+                      <div
+                        className="small muted"
+                        title={`Rescheduling and cancelling close ${CANCEL_HOURS_BEFORE} hours before the schedule`}
+                      >
+                        Changes closed
                       </div>
+                    )}
+                    {canCustomerCancel(a) && (
+                      <button className="btn small" onClick={() => setMoving(a)}>
+                        Reschedule
+                      </button>
                     )}
                     {canCustomerCancel(a) && (
                       <button
