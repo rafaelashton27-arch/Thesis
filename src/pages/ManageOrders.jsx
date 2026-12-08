@@ -3,7 +3,7 @@ import { useStore } from '../store'
 import { useConfirm } from '../components/Confirm'
 import { peso, fmtDateTime } from '../utils'
 import { StatusBadge, Empty, PageHeader } from '../components/ui'
-import { nextOrderStatuses } from '../validation'
+import { nextOrderStatuses, formatContact } from '../validation'
 
 export default function ManageOrders() {
   const { state, dispatch } = useStore()
@@ -47,7 +47,7 @@ export default function ManageOrders() {
                   </td>
                   <td>
                     {o.customerName}
-                    <div className="small muted">{o.contact}</div>
+                    <div className="small muted">{formatContact(o.contact)}</div>
                   </td>
                   <td>
                     {o.items.map((i) => (

@@ -4,7 +4,7 @@ import { CATEGORIES, DELIVERY_FEE } from '../data/seed'
 import { peso } from '../utils'
 import { StockBadge, PageHeader, FieldError } from '../components/ui'
 import Modal from '../components/Modal'
-import { LIMITS, clean, isValid, contactError, addressError, normalizeContact } from '../validation'
+import { LIMITS, clean, isValid, contactError, addressError, normalizeContact, formatContact } from '../validation'
 
 export default function Shop({ cart, setCart, goToOrders }) {
   const { state, dispatch, user } = useStore()
@@ -19,6 +19,22 @@ export default function Shop({ cart, setCart, goToOrders }) {
   const setC = (k, v) => {
     setCheckout((c) => ({ ...c, [k]: v }))
     setErrors((x) => ({ ...x, [k]: '' }))
+  }
+
+  // format while typing, keeping the cursor after the same digit
+  const typeContact = (e) => {
+    const input = e.target
+    const raw = input.value
+    const caret = input.selectionStart
+    const value = formatContact(raw)
+    if (caret < raw.length) {
+      let digits = raw.slice(0, caret).replace(/\D/g, '').length
+      let pos = 0
+      while (pos < value.length && digits > 0) if (/\d/.test(value[pos++])) digits--
+      input.value = value
+      input.setSelectionRange(pos, pos)
+    }
+    setC('contact', value)
   }
 
   // use the live price, in case the admin changed it after the item was added
@@ -205,14 +221,11 @@ export default function Shop({ cart, setCart, goToOrders }) {
               <input
                 type="tel"
                 inputMode="numeric"
-                placeholder="09XXXXXXXXX"
+                placeholder="09XX XXX XXXX"
                 value={checkout.contact}
-                onChange={(e) =>
-                  // digits only, 11 at most; a pasted +63 number becomes 09...
-                  setC('contact', normalizeContact(e.target.value).replace(/\D/g, '').slice(0, 11))
-                }
+                onChange={typeContact}
               />
-              <span className="muted small">{checkout.contact.length}/11 digits</span>
+              <span className="muted small">{normalizeContact(checkout.contact).length}/11 digits</span>
               <FieldError>{errors.contact}</FieldError>
             </label>
             <div>
