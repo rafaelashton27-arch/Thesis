@@ -6,6 +6,7 @@ import { StatusBadge, Empty, PageHeader } from '../components/ui'
 import { nextApptStatuses, apptStarted, apptOngoing } from '../validation'
 import Modal from '../components/Modal'
 import ClinicListModal from '../components/ClinicLists'
+import RescheduleModal from '../components/Reschedule'
 
 const STATUSES = ['Pending', 'Confirmed', 'Completed', 'Cancelled']
 
@@ -17,6 +18,7 @@ export default function ManageAppointments() {
   const isAdmin = user.role === 'admin'
   const [managing, setManaging] = useState(null) // null | 'vets' | 'services' | 'slots'
   const [msg, setMsg] = useState('')
+  const [moving, setMoving] = useState(null) // the appointment being rescheduled
   const ask = useConfirm()
   const [filter, setFilter] = useState('All')
   const [search, setSearch] = useState('')
@@ -66,7 +68,7 @@ export default function ManageAppointments() {
         title="Appointments"
         subtitle={
           canManage
-            ? 'Confirm, complete or cancel customer bookings.'
+            ? 'Confirm, reschedule, complete or cancel customer bookings.'
             : 'Track appointments (staff update their status) and manage vets, services and schedules.'
         }
       >
@@ -101,6 +103,16 @@ export default function ManageAppointments() {
         </div>
       </PageHeader>
 
+      {moving && (
+        <RescheduleModal
+          appt={moving}
+          onClose={() => setMoving(null)}
+          onDone={(text) => {
+            setMoving(null)
+            setMsg(text)
+          }}
+        />
+      )}
       {managing && <ClinicListModal kind={managing} onClose={() => setManaging(null)} onDone={setMsg} />}
       {msg && (
         <Modal type="ok" onClose={() => setMsg('')}>
@@ -139,7 +151,7 @@ export default function ManageAppointments() {
                     {a.vet}
                     {needsNewVet(a) && (
                       <div className="small">
-                        <span className="badge bad" title="This veterinarian has resigned and the replacement was busy at this time. Cancel it or arrange another time with the customer.">
+                        <span className="badge bad" title="This veterinarian has resigned. Reschedule it with another veterinarian or cancel it.">
                           Vet resigned
                         </span>
                       </div>
@@ -167,6 +179,11 @@ export default function ManageAppointments() {
                               {canComplete && (
                                 <button className="btn small primary" onClick={() => update(a, 'Completed')}>
                                   Mark as completed
+                                </button>
+                              )}
+                              {['Pending', 'Confirmed'].includes(a.status) && !apptStarted(a, now) && (
+                                <button className="btn small" onClick={() => setMoving(a)}>
+                                  Reschedule
                                 </button>
                               )}
                               {others.length > 0 ? (
