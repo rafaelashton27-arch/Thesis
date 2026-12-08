@@ -1,6 +1,6 @@
 -- =====================================================================
 -- VetCare: validation rules enforced by the database.
--- Run AFTER schema.sql in Supabase > SQL Editor. Safe to run again.
+-- Run AFTER schema.sql and updates.sql in Supabase > SQL Editor. Safe to run again.
 -- Keep the lists and limits the same as src/data/seed.js and src/validation.js.
 -- Existing rows are not re-checked; rules apply to new changes.
 -- =====================================================================
@@ -55,6 +55,17 @@ begin
   if new.pet_type not in ('Dog', 'Cat', 'Bird', 'Rabbit', 'Other') then
     raise exception 'Choose a valid pet type.';
   end if;
+  -- "Other" needs the customer to type the pet type (pet_type_other comes from updates.sql)
+  if new.pet_type = 'Other' then
+    new.pet_type_other := trim(regexp_replace(new.pet_type_other, '\s+', ' ', 'g'));
+    if char_length(new.pet_type_other) not between 2 and 30
+       or new.pet_type_other !~ '^[[:alpha:]][[:alpha:] -]*$' then
+      raise exception 'Type your pet type using letters only (2 to 30 characters).';
+    end if;
+  else
+    new.pet_type_other := '';
+  end if;
+  new.cancelled_by := '';
   if new.service not in ('General Check-up', 'Vaccination', 'Deworming', 'Grooming',
                          'Dental Cleaning', 'Minor Surgery Consult') then
     raise exception 'Choose a valid service.';
@@ -179,7 +190,9 @@ begin
   if char_length(new.name) not between 2 and 80 then
     raise exception 'Product name must be 2 to 80 characters.';
   end if;
-  if new.category not in ('Food', 'Treats', 'Health', 'Grooming', 'Accessories') then
+  -- categories are managed by the admin (table from updates.sql)
+  select c.name into new.category from public.categories c where lower(c.name) = lower(trim(new.category));
+  if new.category is null then
     raise exception 'Choose a valid category.';
   end if;
   if new.price > 100000 then raise exception 'Price cannot exceed 100,000.'; end if;

@@ -207,6 +207,8 @@ tr:last-child td { border-bottom: 0; }
 .notif-head { display: flex; justify-content: space-between; align-items: center; padding: 12px 14px; border-bottom: 1px solid var(--line); }
 .notif-item, .notif-low { display: flex; gap: 10px; width: 100%; padding: 10px 14px; border: none; border-bottom: 1px solid var(--line); background: #fff; text-align: left; font: inherit; font-size: 0.85rem; color: var(--text); cursor: pointer; }
 .notif-item.unread { background: var(--info-bg); }
+.notif-item.cancelled { border-left: 3px solid var(--bad); }
+.notif-item.cancelled strong { color: var(--bad); }
 .notif-item > span:last-child, .notif-low { flex-direction: column; }
 .notif-item > span:last-child { display: flex; gap: 2px; }
 .notif-low { gap: 2px; background: var(--warn-bg); }

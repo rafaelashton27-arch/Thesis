@@ -1,12 +1,12 @@
 import { useEffect, useState } from 'react'
 import { useStore } from '../store'
 import { useConfirm } from '../components/Confirm'
-import { SERVICES, VETS, SLOTS, PET_TYPES } from '../data/seed'
-import { todayISO, dateISO, fmtDate, fmtTime, peso } from '../utils'
+import { SERVICES, VETS, SLOTS, PET_TYPES, CANCEL_HOURS_BEFORE } from '../data/seed'
+import { todayISO, dateISO, fmtDate, fmtTime, fmtDateTime, peso } from '../utils'
 import { StatusBadge, Empty, PageHeader, FieldError } from '../components/ui'
 import Modal from '../components/Modal'
 import { supabase } from '../supabaseClient'
-import { LIMITS, clean, isValid, bookingErrors, slotPassed } from '../validation'
+import { LIMITS, clean, isValid, bookingErrors, slotPassed, canCustomerCancel, cancelDeadline } from '../validation'
 
 export default function Booking() {
   const { state, dispatch, user, slotsVersion } = useStore()
@@ -14,6 +14,7 @@ export default function Booking() {
   const [form, setForm] = useState({
     petName: '',
     petType: PET_TYPES[0],
+    petTypeOther: '',
     service: SERVICES[0].name,
     vet: VETS[0],
     date: todayISO(),
@@ -82,6 +83,7 @@ export default function Booking() {
       appointment: {
         petName: clean(form.petName),
         petType: form.petType,
+        petTypeOther: form.petType === 'Other' ? clean(form.petTypeOther) : '',
         service: form.service,
         vet: form.vet,
         date: form.date,
@@ -92,14 +94,17 @@ export default function Booking() {
     setBusy(false)
     if (res.error) return setMsg({ type: 'bad', text: res.error })
     setMsg({ type: 'ok', text: `Appointment ${res.id} submitted. Clinic staff will confirm it shortly.` })
-    setForm((f) => ({ ...f, petName: '', notes: '', time: '' }))
+    setForm((f) => ({ ...f, petName: '', petTypeOther: '', notes: '', time: '' }))
   }
 
   const mine = state.appointments.filter((a) => a.customerId === user.id)
 
   return (
     <>
-      <PageHeader title="Book a Vet Appointment" subtitle="Pick a service, a veterinarian and an open time slot." />
+      <PageHeader
+        title="Book a Vet Appointment"
+        subtitle={`Pick a service, a veterinarian and an open time slot. You can cancel up to ${CANCEL_HOURS_BEFORE} hours before your appointment.`}
+      />
 
       <div className="grid two">
         <form className="card form" onSubmit={submit} noValidate>
@@ -122,6 +127,20 @@ export default function Booking() {
               </select>
             </label>
           </div>
+
+          {form.petType === 'Other' && (
+            <label>
+              Specify pet type
+              <input
+                autoFocus
+                placeholder="e.g. Hamster, Turtle"
+                value={form.petTypeOther}
+                maxLength={LIMITS.petTypeOtherMax}
+                onChange={(e) => set('petTypeOther', e.target.value)}
+              />
+              <FieldError>{errors.petTypeOther}</FieldError>
+            </label>
+          )}
 
           <label>
             Service
@@ -212,7 +231,7 @@ export default function Booking() {
                 <div className="list-item" key={a.id}>
                   <div>
                     <strong>
-                      {a.petName} <span className="muted">({a.petType})</span>
+                      {a.petName} <span className="muted">({a.petTypeOther || a.petType})</span>
                     </strong>
                     <div className="small">
                       {a.service} · {a.vet}
@@ -223,12 +242,20 @@ export default function Booking() {
                   </div>
                   <div className="right">
                     <StatusBadge status={a.status} />
-                    {(a.status === 'Pending' || a.status === 'Confirmed') && (
+                    {a.status === 'Cancelled' && (a.cancelledBy === 'staff' || a.cancelledBy === 'admin') && (
+                      <div className="small muted">by the clinic</div>
+                    )}
+                    {(a.status === 'Pending' || a.status === 'Confirmed') && !canCustomerCancel(a) && (
+                      <div className="small muted" title={`Cancelling closes ${CANCEL_HOURS_BEFORE} hours before the schedule`}>
+                        Cancellation closed
+                      </div>
+                    )}
+                    {canCustomerCancel(a) && (
                       <button
                         className="btn small danger"
                         onClick={async () =>
                           (await ask({
-                            message: `Cancel the appointment for ${a.petName}?`,
+                            message: `Cancel the appointment for ${a.petName}? You can cancel until ${fmtDateTime(cancelDeadline(a))}.`,
                             yes: 'Yes, cancel',
                             no: 'No, keep it',
                           })) && dispatch({ type: 'SET_APPT_STATUS', id: a.id, status: 'Cancelled' })

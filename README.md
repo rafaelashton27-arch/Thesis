@@ -7,8 +7,10 @@ Frontend: React (Vite). Backend: Supabase (PostgreSQL database, authentication, 
 ## One-time Supabase setup
 
 1. **Create the tables.** In Supabase open **SQL Editor → New query**, paste the whole file `supabase/schema.sql`, and click **Run**. Run it only once.
-   Then paste `supabase/validations.sql` into a new query and run it (safe to run again). If you already ran `schema.sql` before, run only this one.
-   Also run `supabase/notifications.sql` the same way (safe to run again).
+   Then run these, in this order, each in a new query (all are safe to run again). If you already ran `schema.sql` before, run only these three:
+   1. `supabase/updates.sql` (product categories, the "Other" pet type field, appointment cancellation limit, who cancelled)
+   2. `supabase/validations.sql`
+   3. `supabase/notifications.sql`
 2. **Turn off email confirmation (easier for demos).** Go to **Authentication → Sign In / Providers → Email** and switch **Confirm email** off. Otherwise every new account must click a link in an email first.
 3. **Add your key.** Open **Project Settings → API Keys**, copy the **anon / publishable** key, and paste it into the `.env` file:
 

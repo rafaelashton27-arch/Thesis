@@ -3,6 +3,7 @@ import { useStore } from '../store'
 import { fmtDateTime, stockStatus } from '../utils'
 
 const ICON = { appointment: '📅', order: '📦', stock: '⚠️' }
+const isCancelled = (n) => /cancelled/i.test(n.title)
 
 // Bell in the top bar. goTo(kind) opens the page related to a notification.
 export default function Notifications({ goTo }) {
@@ -87,13 +88,13 @@ export default function Notifications({ goTo }) {
               <button
                 type="button"
                 key={n.id}
-                className={`notif-item ${n.read ? '' : 'unread'}`}
+                className={`notif-item ${n.read ? '' : 'unread'} ${isCancelled(n) ? 'cancelled' : ''}`}
                 onClick={() => {
                   if (!n.read) dispatch({ type: 'READ_NOTIFICATIONS', id: n.id })
                   visit(n.kind)
                 }}
               >
-                <span aria-hidden="true">{ICON[n.kind]}</span>
+                <span aria-hidden="true">{isCancelled(n) ? '❌' : ICON[n.kind]}</span>
                 <span>
                   <strong>{n.title}</strong>
                   <span>{n.message}</span>

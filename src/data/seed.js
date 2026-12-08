@@ -13,5 +13,9 @@ export const SERVICES = [
 export const VETS = ['Dr. Santos', 'Dr. Reyes']
 export const SLOTS = ['09:00', '10:00', '11:00', '13:00', '14:00', '15:00', '16:00']
 export const PET_TYPES = ['Dog', 'Cat', 'Bird', 'Rabbit', 'Other']
+// starting categories; the admin can add more (saved in the categories table)
 export const CATEGORIES = ['Food', 'Treats', 'Health', 'Grooming', 'Accessories']
 export const DELIVERY_FEE = 50 // must match the fee inside place_order() in schema.sql
+// customers can cancel an appointment until this many hours before it starts.
+// must match v_cancel_hours in set_appointment_status() in supabase/updates.sql
+export const CANCEL_HOURS_BEFORE = 24

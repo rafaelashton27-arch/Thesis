@@ -111,9 +111,6 @@ export default function App() {
       <header className="topbar">
         <div className="brand">🐾 VetCare</div>
         <div className="topbar-right">
-          <span className="live" title="Stock updates instantly for everyone">
-            <i /> Live stock
-          </span>
           {user.role !== 'staff' && <Notifications goTo={openNotification} />}
           <span className="user">
             {user.name} <span className={`role role-${user.role}`}>{user.role}</span>

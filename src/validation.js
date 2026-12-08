@@ -1,6 +1,6 @@
 // All input rules in one place. Each function returns an error message, or '' when the value is valid.
 // The database enforces the same rules (supabase/validations.sql). Change both together.
-import { SERVICES, VETS, SLOTS, PET_TYPES, CATEGORIES } from './data/seed'
+import { SERVICES, VETS, SLOTS, PET_TYPES, CANCEL_HOURS_BEFORE } from './data/seed'
 import { todayISO, dateISO } from './utils'
 
 export const LIMITS = {
@@ -9,6 +9,8 @@ export const LIMITS = {
   passwordMin: 8,
   passwordMax: 72,
   petNameMax: 30,
+  petTypeOtherMax: 30,
+  categoryMax: 30,
   notesMax: 300,
   bookingDaysAhead: 60,
   addressMin: 10,
@@ -60,6 +62,24 @@ export const petNameError = (value) => {
   return ''
 }
 
+export const petTypeOtherError = (value) => {
+  const v = clean(value)
+  if (!v) return 'Type what kind of pet it is.'
+  if (v.length < 2 || v.length > LIMITS.petTypeOtherMax)
+    return `Pet type must be 2 to ${LIMITS.petTypeOtherMax} characters.`
+  if (!/^\p{L}[\p{L} -]*$/u.test(v)) return 'Use letters, spaces and hyphens only.'
+  return ''
+}
+
+// Last moment a customer may cancel: CANCEL_HOURS_BEFORE hours before the appointment starts.
+export const cancelDeadline = (a) => {
+  const d = new Date(`${a.date}T${a.time}:00`)
+  d.setHours(d.getHours() - CANCEL_HOURS_BEFORE)
+  return d
+}
+export const canCustomerCancel = (a, now = new Date()) =>
+  (a.status === 'Pending' || a.status === 'Confirmed') && now < cancelDeadline(a)
+
 // A slot on today's date is closed once its start time has passed.
 export const slotPassed = (date, time, now = new Date()) => new Date(`${date}T${time}:00`) <= now
 
@@ -74,6 +94,7 @@ export const dateError = (date) => {
 export const bookingErrors = (f) => ({
   petName: petNameError(f.petName),
   petType: PET_TYPES.includes(f.petType) ? '' : 'Choose a pet type.',
+  petTypeOther: f.petType === 'Other' ? petTypeOtherError(f.petTypeOther) : '',
   service: SERVICES.some((s) => s.name === f.service) ? '' : 'Choose a service.',
   vet: VETS.includes(f.vet) ? '' : 'Choose a veterinarian.',
   date: dateError(f.date),
@@ -122,7 +143,15 @@ const wholeNumberError = (value, label) => {
   return ''
 }
 
-export const productErrors = (p, products) => {
+export const categoryError = (value, categories) => {
+  const v = clean(value)
+  if (v.length < 2 || v.length > LIMITS.categoryMax) return `Category must be 2 to ${LIMITS.categoryMax} characters.`
+  if (!/^\p{L}[\p{L}\p{N} &'-]*$/u.test(v)) return 'Start with a letter; use letters, numbers, spaces, & or -.'
+  if (categories.some((c) => c.toLowerCase() === v.toLowerCase())) return 'That category already exists.'
+  return ''
+}
+
+export const productErrors = (p, products, categories) => {
   const name = clean(p.name)
   const price = String(p.price ?? '').trim()
   const duplicate = products.some((x) => x.id !== p.id && clean(x.name).toLowerCase() === name.toLowerCase())
@@ -133,7 +162,7 @@ export const productErrors = (p, products) => {
         : duplicate
           ? 'A product with this name already exists.'
           : '',
-    category: CATEGORIES.includes(p.category) ? '' : 'Choose a category.',
+    category: categories.includes(p.category) ? '' : 'Choose a category.',
     price:
       !/^\d+(\.\d{1,2})?$/.test(price) || !(Number(price) > 0)
         ? 'Enter a price above 0, with up to 2 decimals.'
