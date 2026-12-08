@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import { useStore } from './store'
 import Login from './components/Login'
 import Modal from './components/Modal'
+import Notifications from './components/Notifications'
 import Booking from './pages/Booking'
 import Shop from './pages/Shop'
 import MyOrders from './pages/MyOrders'
@@ -73,6 +74,15 @@ export default function App() {
   const nav = NAV[user.role]
   const current = nav.some(([key]) => key === page) ? page : nav[0][0]
 
+  // which page a notification opens, per role
+  const openNotification = (kind) => {
+    const pages =
+      user.role === 'admin'
+        ? { appointment: 'appointments', order: 'orders', stock: 'stock' }
+        : { appointment: 'book', order: 'myorders' }
+    if (pages[kind]) setPage(pages[kind])
+  }
+
   const renderPage = () => {
     switch (current) {
       case 'book':
@@ -104,6 +114,7 @@ export default function App() {
           <span className="live" title="Stock updates instantly for everyone">
             <i /> Live stock
           </span>
+          {user.role !== 'staff' && <Notifications goTo={openNotification} />}
           <span className="user">
             {user.name} <span className={`role role-${user.role}`}>{user.role}</span>
           </span>

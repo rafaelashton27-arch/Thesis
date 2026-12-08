@@ -1,5 +1,5 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react'
-import { supabase, isConfigured } from './supabaseClient'
+import { supabase, isConfigured, createSignupClient } from './supabaseClient'
 
 // ---- map database rows (snake_case) to the shapes the pages use (camelCase) ----
 const mapUser = (u) => ({ id: u.id, name: u.name, email: u.email, role: u.role })
@@ -46,10 +46,19 @@ const mapOrder = (o) => ({
   })),
 })
 
-const EMPTY = { users: [], products: [], appointments: [], orders: [] }
+const mapNotification = (n) => ({
+  id: n.id,
+  kind: n.kind,
+  title: n.title,
+  message: n.message,
+  read: n.read,
+  createdAt: n.created_at,
+})
+
+const EMPTY = { users: [], products: [], appointments: [], orders: [], notifications: [] }
 
 // Actions whose pages show their own error message (no top banner needed).
-const HANDLED_BY_PAGE = new Set(['BOOK', 'PLACE_ORDER', 'SAVE_PRODUCT'])
+const HANDLED_BY_PAGE = new Set(['BOOK', 'PLACE_ORDER', 'SAVE_PRODUCT', 'ADD_USER'])
 
 const rpc = async (fn, args) => {
   const { data, error } = await supabase.rpc(fn, args)
@@ -70,11 +79,12 @@ export function StoreProvider({ children }) {
 
   // ---------- load everything the current user is allowed to see ----------
   const refetch = useCallback(async () => {
-    const [p, a, o, u] = await Promise.all([
+    const [p, a, o, u, n] = await Promise.all([
       supabase.from('products').select('*').order('name'),
       supabase.from('appointments').select('*').order('created_at', { ascending: false }),
       supabase.from('orders').select('*, order_items(*)').order('created_at', { ascending: false }),
       supabase.from('profiles').select('*').order('created_at'),
+      supabase.from('notifications').select('*').order('created_at', { ascending: false }).limit(30),
     ])
     const err = p.error || a.error || o.error || u.error
     if (err) {
@@ -86,6 +96,8 @@ export function StoreProvider({ children }) {
       appointments: a.data.map(mapAppointment),
       orders: o.data.map(mapOrder),
       users: u.data.map(mapUser),
+      // empty until supabase/notifications.sql has been run
+      notifications: (n.data || []).map(mapNotification),
     })
   }, [])
 
@@ -153,6 +165,18 @@ export function StoreProvider({ children }) {
     return () => {
       clearTimeout(timer.current)
       live.current = null
+      supabase.removeChannel(channel)
+    }
+  }, [userId, refetch])
+
+  // own channel, so the rest stays live even if notifications.sql has not been run yet
+  useEffect(() => {
+    if (!userId) return
+    const channel = supabase
+      .channel('vetcare-notifications')
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'notifications' }, () => refetch())
+      .subscribe()
+    return () => {
       supabase.removeChannel(channel)
     }
   }, [userId, refetch])
@@ -226,6 +250,33 @@ export function StoreProvider({ children }) {
         }
         case 'SET_USER_ROLE': {
           const { error: e } = await supabase.from('profiles').update({ role: a.role }).eq('id', a.id)
+          return e ? { error: e.message } : {}
+        }
+        case 'ADD_USER': {
+          const u = a.newUser
+          const { data: d, error: e } = await createSignupClient().auth.signUp({
+            email: u.email,
+            password: u.password,
+            options: { data: { name: u.name } },
+          })
+          if (e) return { error: e.message }
+          // with email confirmation on, Supabase hides "already registered" behind an empty identity list
+          if (!d.user || d.user.identities?.length === 0) return { error: 'That email is already registered.' }
+          if (u.role !== 'customer') {
+            const { data: rows, error: roleError } = await supabase
+              .from('profiles')
+              .update({ role: u.role })
+              .eq('id', d.user.id)
+              .select('id')
+            if (roleError || !rows?.length)
+              return { error: `Account created as customer, but setting the ${u.role} role failed. Change it in the table.` }
+          }
+          return { needsConfirm: !d.session }
+        }
+        case 'READ_NOTIFICATIONS': {
+          let q = supabase.from('notifications').update({ read: true })
+          q = a.id ? q.eq('id', a.id) : q.eq('read', false)
+          const { error: e } = await q
           return e ? { error: e.message } : {}
         }
         default:

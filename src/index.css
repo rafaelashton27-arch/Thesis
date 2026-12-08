@@ -198,3 +198,15 @@ tr:last-child td { border-bottom: 0; }
 .product-row .badge { white-space: nowrap; }
 .product .btn { margin-top: auto; }
 .static-field { padding: 9px 12px; border: 1px solid var(--line); border-radius: 8px; background: var(--bg); }
+
+/* notification bell */
+.notif { position: relative; }
+.notif-bell { position: relative; background: none; border: none; font-size: 1.2rem; cursor: pointer; padding: 4px 6px; }
+.notif-count { position: absolute; top: -2px; right: -4px; min-width: 18px; padding: 0 4px; border-radius: 9px; background: var(--bad); color: #fff; font-size: 0.68rem; font-weight: 700; line-height: 18px; }
+.notif-panel { position: absolute; right: 0; top: calc(100% + 8px); z-index: 20; width: min(340px, calc(100vw - 32px)); max-height: 70vh; overflow-y: auto; background: var(--card); border: 1px solid var(--line); border-radius: var(--radius); box-shadow: 0 12px 30px rgba(0, 0, 0, 0.15); }
+.notif-head { display: flex; justify-content: space-between; align-items: center; padding: 12px 14px; border-bottom: 1px solid var(--line); }
+.notif-item, .notif-low { display: flex; gap: 10px; width: 100%; padding: 10px 14px; border: none; border-bottom: 1px solid var(--line); background: #fff; text-align: left; font: inherit; font-size: 0.85rem; color: var(--text); cursor: pointer; }
+.notif-item.unread { background: var(--info-bg); }
+.notif-item > span:last-child, .notif-low { flex-direction: column; }
+.notif-item > span:last-child { display: flex; gap: 2px; }
+.notif-low { gap: 2px; background: var(--warn-bg); }
