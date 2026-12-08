@@ -6,7 +6,9 @@ import { StatusBadge, Empty, PageHeader } from '../components/ui'
 import { nextOrderStatuses, formatContact } from '../validation'
 
 export default function ManageOrders() {
-  const { state, dispatch } = useStore()
+  const { state, dispatch, user } = useStore()
+  // admins can only view orders; staff update them
+  const canManage = user.role === 'staff'
   const ask = useConfirm()
   const [filter, setFilter] = useState('All')
 
@@ -14,7 +16,14 @@ export default function ManageOrders() {
 
   return (
     <>
-      <PageHeader title="Orders" subtitle="Prepare orders and update delivery or pickup progress. Cancelling restores stock.">
+      <PageHeader
+        title="Orders"
+        subtitle={
+          canManage
+            ? 'Prepare orders and update delivery or pickup progress. Cancelling restores stock.'
+            : 'View all orders and their progress. Order status is updated by staff.'
+        }
+      >
         <select value={filter} onChange={(e) => setFilter(e.target.value)}>
           <option value="All">All orders</option>
           <option value="pickup">Pickup only</option>
@@ -35,7 +44,7 @@ export default function ManageOrders() {
                 <th>Type</th>
                 <th>Total</th>
                 <th>Status</th>
-                <th>Update</th>
+                {canManage && <th>Update</th>}
               </tr>
             </thead>
             <tbody>
@@ -64,22 +73,24 @@ export default function ManageOrders() {
                   <td>
                     <StatusBadge status={o.status} />
                   </td>
-                  <td>
-                    <select
-                      value={o.status}
-                      disabled={nextOrderStatuses(o).length === 0}
-                      onChange={async (e) => {
-                        const status = e.target.value
-                        if (status === 'Cancelled' && !(await ask({ message: `Cancel order ${o.id}?`, yes: 'Yes, cancel', no: 'No, keep it' })))
-                          return
-                        dispatch({ type: 'SET_ORDER_STATUS', id: o.id, status })
-                      }}
-                    >
-                      {[o.status, ...nextOrderStatuses(o)].map((s) => (
-                        <option key={s}>{s}</option>
-                      ))}
-                    </select>
-                  </td>
+                  {canManage && (
+                    <td>
+                      <select
+                        value={o.status}
+                        disabled={nextOrderStatuses(o).length === 0}
+                        onChange={async (e) => {
+                          const status = e.target.value
+                          if (status === 'Cancelled' && !(await ask({ message: `Cancel order ${o.id}?`, yes: 'Yes, cancel', no: 'No, keep it' })))
+                            return
+                          dispatch({ type: 'SET_ORDER_STATUS', id: o.id, status })
+                        }}
+                      >
+                        {[o.status, ...nextOrderStatuses(o)].map((s) => (
+                          <option key={s}>{s}</option>
+                        ))}
+                      </select>
+                    </td>
+                  )}
                 </tr>
               ))}
             </tbody>
