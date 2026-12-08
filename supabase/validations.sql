@@ -20,12 +20,15 @@ drop trigger if exists tidy_profile on public.profiles;
 create trigger tidy_profile before insert on public.profiles
   for each row execute function public.tidy_profile();
 
--- An admin cannot change their own role (so there is always an admin left).
+-- An admin cannot change their own role or deactivate themselves (so there is always an admin left).
 create or replace function public.check_role_change()
 returns trigger language plpgsql set search_path = public as $$
 begin
   if new.role is distinct from old.role and old.id = auth.uid() then
     raise exception 'You cannot change your own role.';
+  end if;
+  if new.active is distinct from old.active and old.id = auth.uid() then
+    raise exception 'You cannot deactivate your own account.';
   end if;
   return new;
 end;
@@ -41,6 +44,9 @@ returns trigger language plpgsql security definer set search_path = public as $$
 declare
   v_now timestamp := now() at time zone 'Asia/Manila';
 begin
+  if not public.is_active() then
+    raise exception 'Your account has been deactivated.';
+  end if;
   new.pet_name := trim(regexp_replace(new.pet_name, '\s+', ' ', 'g'));
   new.notes := trim(new.notes);
   new.status := 'Pending';
@@ -137,6 +143,9 @@ grant execute on function public.booked_slots(text, date) to authenticated;
 create or replace function public.check_new_order()
 returns trigger language plpgsql set search_path = public as $$
 begin
+  if not public.is_active() then
+    raise exception 'Your account has been deactivated.';
+  end if;
   new.contact := regexp_replace(regexp_replace(new.contact, '[\s()-]', '', 'g'), '^\+?63(?=9)', '0');
   if new.contact !~ '^09[0-9]{9}$' then
     raise exception 'Enter a valid PH mobile number, e.g. 0917 123 4567.';

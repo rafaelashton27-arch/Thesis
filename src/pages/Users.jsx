@@ -60,7 +60,7 @@ export default function Users() {
     <>
       <PageHeader
         title="User Management"
-        subtitle="Add accounts here, or promote existing ones to staff or admin."
+        subtitle="Add accounts, change roles, or deactivate accounts that should no longer have access."
       >
         <button className="btn primary" onClick={() => openForm({ ...EMPTY })}>
           + Add user
@@ -125,11 +125,13 @@ export default function Users() {
               <th>Email</th>
               <th>Role</th>
               <th>Change role</th>
+              <th>Status</th>
+              <th>Account</th>
             </tr>
           </thead>
           <tbody>
             {state.users.map((u) => (
-              <tr key={u.id}>
+              <tr key={u.id} className={u.active ? '' : 'inactive'}>
                 <td>{u.name}</td>
                 <td>{u.email}</td>
                 <td>
@@ -151,6 +153,37 @@ export default function Users() {
                       <option value="staff">Staff</option>
                       <option value="admin">Admin</option>
                     </select>
+                  )}
+                </td>
+                <td>
+                  <span className={`badge ${u.active ? 'ok' : 'bad'}`}>{u.active ? 'Active' : 'Deactivated'}</span>
+                </td>
+                <td>
+                  {u.id === me.id ? (
+                    <span className="muted small">This is you</span>
+                  ) : u.active ? (
+                    <button
+                      className="btn small danger"
+                      onClick={async () =>
+                        (await ask({
+                          message: `Deactivate ${u.name}'s account? They will be logged out and cannot log in until you activate it again.`,
+                          yes: 'Deactivate',
+                          no: 'Keep active',
+                        })) && dispatch({ type: 'SET_USER_ACTIVE', id: u.id, active: false })
+                      }
+                    >
+                      Deactivate
+                    </button>
+                  ) : (
+                    <button
+                      className="btn small"
+                      onClick={async () =>
+                        (await ask({ message: `Activate ${u.name}'s account again?`, yes: 'Activate', no: 'Cancel' })) &&
+                        dispatch({ type: 'SET_USER_ACTIVE', id: u.id, active: true })
+                      }
+                    >
+                      Activate
+                    </button>
                   )}
                 </td>
               </tr>

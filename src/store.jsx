@@ -3,7 +3,8 @@ import { supabase, isConfigured, createSignupClient } from './supabaseClient'
 import { CATEGORIES } from './data/seed'
 
 // ---- map database rows (snake_case) to the shapes the pages use (camelCase) ----
-const mapUser = (u) => ({ id: u.id, name: u.name, email: u.email, role: u.role })
+// active is missing until supabase/updates.sql has been run, so treat that as active
+const mapUser = (u) => ({ id: u.id, name: u.name, email: u.email, role: u.role, active: u.active !== false })
 const mapProduct = (p) => ({
   id: p.id,
   name: p.name,
@@ -63,6 +64,8 @@ const EMPTY = { users: [], products: [], appointments: [], orders: [], notificat
 
 // Actions whose pages show their own error message (no top banner needed).
 const HANDLED_BY_PAGE = new Set(['BOOK', 'PLACE_ORDER', 'SAVE_PRODUCT', 'ADD_USER', 'ADD_CATEGORY'])
+
+const DEACTIVATED = 'Your account has been deactivated. Please contact the clinic.'
 
 const rpc = async (fn, args) => {
   const { data, error } = await supabase.rpc(fn, args)
@@ -146,6 +149,12 @@ export function StoreProvider({ children }) {
         setLoading(false)
         return
       }
+      if (prof.active === false) {
+        await supabase.auth.signOut()
+        setError(DEACTIVATED)
+        setLoading(false)
+        return
+      }
       setProfile(mapUser(prof))
       await refetch()
       if (active) setLoading(false)
@@ -193,6 +202,12 @@ export function StoreProvider({ children }) {
   useEffect(() => {
     if (!profile) return
     const me = data.users.find((u) => u.id === profile.id)
+    // an admin deactivated this account while it was logged in
+    if (me && !me.active) {
+      supabase.auth.signOut()
+      setError(DEACTIVATED)
+      return
+    }
     if (me && (me.role !== profile.role || me.name !== profile.name)) setProfile(me)
   }, [data.users, profile])
 
@@ -264,6 +279,10 @@ export function StoreProvider({ children }) {
         }
         case 'SET_USER_ROLE': {
           const { error: e } = await supabase.from('profiles').update({ role: a.role }).eq('id', a.id)
+          return e ? { error: e.message } : {}
+        }
+        case 'SET_USER_ACTIVE': {
+          const { error: e } = await supabase.from('profiles').update({ active: a.active }).eq('id', a.id)
           return e ? { error: e.message } : {}
         }
         case 'ADD_USER': {

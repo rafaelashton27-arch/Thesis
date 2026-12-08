@@ -1,5 +1,6 @@
 -- =====================================================================
--- VetCare: product categories, "Other" pet type, cancellation rules.
+-- VetCare: product categories, "Other" pet type, cancellation rules,
+-- staff-only order handling, activate/deactivate accounts.
 -- Run AFTER schema.sql and BEFORE validations.sql / notifications.sql.
 -- Safe to run again.
 -- Keep CANCEL_HOURS_BEFORE in src/data/seed.js equal to v_cancel_hours below.
@@ -11,6 +12,28 @@ alter table public.appointments add column if not exists pet_type_other text not
 -- who cancelled: 'customer', 'staff' or 'admin' (empty while not cancelled)
 alter table public.appointments add column if not exists cancelled_by text not null default '';
 alter table public.orders       add column if not exists cancelled_by text not null default '';
+-- deactivated accounts cannot use the system until an admin activates them again
+alter table public.profiles     add column if not exists active boolean not null default true;
+
+-- Role of the logged-in user, or null when the account is deactivated
+-- (so every staff/admin permission is closed for deactivated accounts).
+create or replace function public.app_role()
+returns text language sql stable security definer set search_path = public as $$
+  select role from public.profiles where id = auth.uid() and active
+$$;
+
+create or replace function public.is_active()
+returns boolean language sql stable security definer set search_path = public as $$
+  select coalesce((select active from public.profiles where id = auth.uid()), false)
+$$;
+revoke all on function public.is_active() from public, anon;
+grant execute on function public.is_active() to authenticated;
+
+-- deactivated customers cannot book
+drop policy if exists "appointments: customer insert" on public.appointments;
+create policy "appointments: customer insert" on public.appointments
+  for insert to authenticated
+  with check (customer_id = auth.uid() and status = 'Pending' and public.is_active());
 
 -- ---------- PRODUCT CATEGORIES ------------------------------------------
 create table if not exists public.categories (
@@ -60,7 +83,7 @@ create trigger check_category before insert on public.categories
 
 -- ---------- STATUS CHANGES ---------------------------------------------
 -- Change an order's status. Cancelling puts the items back into stock and records who cancelled.
--- Staff/admin can set any status; a customer can only cancel their own Pending order.
+-- Only staff manage orders (admin can view them only); a customer can only cancel their own Pending order.
 create or replace function public.set_order_status(p_id text, p_status text)
 returns void
 language plpgsql
@@ -72,11 +95,14 @@ declare
   r text := public.app_role();
 begin
   if auth.uid() is null then raise exception 'Please log in first.'; end if;
+  if not public.is_active() then raise exception 'Your account has been deactivated.'; end if;
 
   select * into o from public.orders where id = p_id for update;
   if not found then raise exception 'Order not found.'; end if;
 
-  if r in ('admin', 'staff') then
+  if r = 'admin' then
+    raise exception 'Admins can view orders only. Order status is managed by staff.';
+  elsif r = 'staff' then
     null;
   elsif o.customer_id = auth.uid() and o.status = 'Pending' and p_status = 'Cancelled' then
     null;
@@ -120,6 +146,8 @@ declare
   v_now timestamp := now() at time zone 'Asia/Manila';
 begin
   if auth.uid() is null then raise exception 'Please log in first.'; end if;
+
+  if not public.is_active() then raise exception 'Your account has been deactivated.'; end if;
 
   select * into a from public.appointments where id = p_id;
   if not found then raise exception 'Appointment not found.'; end if;

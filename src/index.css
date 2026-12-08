@@ -1,4 +1,5 @@
 :root {
+  --topbar-h: 60px; /* the sidebar sits right under the top bar */
   --bg: #f4f7f6;
   --card: #ffffff;
   --text: #1c2b2a;
@@ -35,15 +36,18 @@ h2 { font-size: 1.05rem; margin: 0 0 12px; }
 /* layout */
 .topbar {
   display: flex; justify-content: space-between; align-items: center;
-  padding: 12px 24px; background: var(--card); border-bottom: 1px solid var(--line);
+  height: var(--topbar-h); padding: 0 24px; background: var(--card); border-bottom: 1px solid var(--line);
   position: sticky; top: 0; z-index: 5;
 }
 .brand { font-weight: 700; font-size: 1.2rem; color: var(--primary-dark); }
 .topbar-right { display: flex; align-items: center; gap: 16px; }
-.body { display: flex; min-height: calc(100vh - 57px); }
+.body { display: flex; min-height: calc(100vh - var(--topbar-h)); }
 .sidebar {
   width: 210px; padding: 16px 12px; background: var(--card); border-right: 1px solid var(--line);
   display: flex; flex-direction: column; gap: 4px; flex-shrink: 0;
+  /* stays in place under the top bar while the page scrolls */
+  position: sticky; top: var(--topbar-h); align-self: flex-start;
+  height: calc(100vh - var(--topbar-h)); overflow-y: auto;
 }
 .sidebar button {
   text-align: left; padding: 10px 12px; border: 0; background: transparent; border-radius: 8px;
@@ -170,10 +174,10 @@ tr:last-child td { border-bottom: 0; }
   .grid.shop { grid-template-columns: 1fr; }
   .cart { position: static; }
   .body { flex-direction: column; }
-  .sidebar { width: 100%; flex-direction: row; overflow-x: auto; border-right: 0; border-bottom: 1px solid var(--line); }
+  .sidebar { width: 100%; flex-direction: row; overflow-x: auto; border-right: 0; border-bottom: 1px solid var(--line); height: auto; align-self: stretch; z-index: 4; }
   .sidebar .reset { margin-top: 0; }
   .content { padding: 16px; }
-  .topbar { padding: 10px 14px; }
+  .topbar { padding: 0 14px; }
   .topbar-right .live { display: none; }
 }
 
@@ -239,3 +243,6 @@ td select { min-width: 160px; }
 .form-modal-head h2 { margin: 0; font-size: 1.15rem; }
 .form-modal-x { background: none; border: none; font-size: 1.5rem; line-height: 1; cursor: pointer; color: var(--muted); }
 .form-modal-actions { display: flex; justify-content: flex-end; gap: 8px; }
+
+/* deactivated accounts in the users table */
+tr.inactive td { color: var(--muted); }
