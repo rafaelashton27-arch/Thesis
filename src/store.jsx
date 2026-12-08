@@ -65,6 +65,8 @@ export function StoreProvider({ children }) {
   const [loading, setLoading] = useState(isConfigured)
   const [error, setError] = useState('')
   const timer = useRef(null)
+  const live = useRef(null)
+  const [slotsVersion, setSlotsVersion] = useState(0)
 
   // ---------- load everything the current user is allowed to see ----------
   const refetch = useCallback(async () => {
@@ -144,9 +146,13 @@ export function StoreProvider({ children }) {
     for (const table of ['products', 'appointments', 'orders', 'order_items', 'profiles']) {
       channel.on('postgres_changes', { event: '*', schema: 'public', table }, schedule)
     }
+    // customers cannot see each other's appointments, so a signal (no personal data) is sent instead
+    channel.on('broadcast', { event: 'slots' }, () => setSlotsVersion((n) => n + 1))
     channel.subscribe()
+    live.current = channel
     return () => {
       clearTimeout(timer.current)
+      live.current = null
       supabase.removeChannel(channel)
     }
   }, [userId, refetch])
@@ -235,6 +241,9 @@ export function StoreProvider({ children }) {
       setError('')
       const res = (await perform(a)) || {}
       if (res.error && !HANDLED_BY_PAGE.has(a.type)) setError(res.error)
+      if (!res.error && (a.type === 'BOOK' || a.type === 'SET_APPT_STATUS')) {
+        live.current?.send({ type: 'broadcast', event: 'slots', payload: {} })
+      }
       await refetch()
       return res
     },
@@ -260,6 +269,7 @@ export function StoreProvider({ children }) {
       state: { ...data, currentUserId: profile?.id || null },
       dispatch,
       user: profile,
+      slotsVersion,
       loading,
       error,
       clearError,
@@ -268,7 +278,7 @@ export function StoreProvider({ children }) {
       signOut,
       isConfigured,
     }),
-    [data, profile, dispatch, loading, error, clearError, signIn, signUp, signOut]
+    [data, profile, slotsVersion, dispatch, loading, error, clearError, signIn, signUp, signOut]
   )
 
   return <StoreContext.Provider value={value}>{children}</StoreContext.Provider>

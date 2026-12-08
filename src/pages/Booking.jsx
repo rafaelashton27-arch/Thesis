@@ -1,14 +1,16 @@
 import { useEffect, useState } from 'react'
 import { useStore } from '../store'
+import { useConfirm } from '../components/Confirm'
 import { SERVICES, VETS, SLOTS, PET_TYPES } from '../data/seed'
-import { todayISO, dateISO, fmtDate, peso } from '../utils'
+import { todayISO, dateISO, fmtDate, fmtTime, peso } from '../utils'
 import { StatusBadge, Empty, PageHeader, FieldError } from '../components/ui'
 import Modal from '../components/Modal'
 import { supabase } from '../supabaseClient'
 import { LIMITS, clean, isValid, bookingErrors, slotPassed } from '../validation'
 
 export default function Booking() {
-  const { state, dispatch, user } = useStore()
+  const { state, dispatch, user, slotsVersion } = useStore()
+  const ask = useConfirm()
   const [form, setForm] = useState({
     petName: '',
     petType: PET_TYPES[0],
@@ -22,7 +24,16 @@ export default function Booking() {
 
   const [errors, setErrors] = useState({})
   const [busy, setBusy] = useState(false)
-  const [booked, setBooked] = useState([]) // times taken by any customer
+  const [slots, setSlots] = useState({ key: '', times: [] }) // times taken by any customer
+  const [tick, setTick] = useState(0)
+  const slotKey = `${form.vet}|${form.date}`
+  const booked = slots.key === slotKey ? slots.times : []
+
+  // backup refresh every 10 seconds, in case a live signal is missed
+  useEffect(() => {
+    const id = setInterval(() => setTick((n) => n + 1), 10000)
+    return () => clearInterval(id)
+  }, [])
 
   const set = (k, v) => {
     setForm((f) => ({ ...f, [k]: v, ...(k === 'date' || k === 'vet' ? { time: '' } : {}) }))
@@ -31,21 +42,27 @@ export default function Booking() {
 
   useEffect(() => {
     let active = true
-    setBooked([])
     if (!form.date) return
     supabase.rpc('booked_slots', { p_vet: form.vet, p_date: form.date }).then(({ data }) => {
-      if (active && data) setBooked(data)
+      if (active && data) setSlots({ key: `${form.vet}|${form.date}`, times: data })
     })
     return () => {
       active = false
     }
-  }, [form.vet, form.date, state.appointments])
+  }, [form.vet, form.date, state.appointments, slotsVersion, tick])
 
   const isTaken = (time) =>
     booked.includes(time) ||
     state.appointments.some(
       (a) => a.date === form.date && a.time === time && a.vet === form.vet && a.status !== 'Cancelled'
     )
+
+  // someone else booked the time the customer had selected
+  useEffect(() => {
+    if (busy || !form.time || !booked.includes(form.time)) return
+    setMsg({ type: 'bad', text: `${fmtTime(form.time)} was just booked. Please pick another time.` })
+    setForm((f) => ({ ...f, time: '' }))
+  }, [booked, form.time, busy])
 
   const price = SERVICES.find((s) => s.name === form.service)?.price
 
@@ -152,7 +169,7 @@ export default function Booking() {
                     className={`slot ${form.time === t ? 'selected' : ''}`}
                     onClick={() => set('time', t)}
                   >
-                    {t}
+                    {fmtTime(t)}
                     {taken ? <small>booked</small> : passed && <small>passed</small>}
                   </button>
                 )
@@ -201,7 +218,7 @@ export default function Booking() {
                       {a.service} · {a.vet}
                     </div>
                     <div className="small muted">
-                      {fmtDate(a.date)} at {a.time} · #{a.id}
+                      {fmtDate(a.date)} at {fmtTime(a.time)} · #{a.id}
                     </div>
                   </div>
                   <div className="right">
@@ -209,9 +226,12 @@ export default function Booking() {
                     {(a.status === 'Pending' || a.status === 'Confirmed') && (
                       <button
                         className="btn small danger"
-                        onClick={() =>
-                          confirm(`Cancel the appointment for ${a.petName}?`) &&
-                          dispatch({ type: 'SET_APPT_STATUS', id: a.id, status: 'Cancelled' })
+                        onClick={async () =>
+                          (await ask({
+                            message: `Cancel the appointment for ${a.petName}?`,
+                            yes: 'Yes, cancel',
+                            no: 'No, keep it',
+                          })) && dispatch({ type: 'SET_APPT_STATUS', id: a.id, status: 'Cancelled' })
                         }
                       >
                         Cancel

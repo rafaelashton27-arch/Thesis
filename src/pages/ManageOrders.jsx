@@ -1,11 +1,13 @@
 import { useState } from 'react'
 import { useStore } from '../store'
+import { useConfirm } from '../components/Confirm'
 import { peso, fmtDateTime } from '../utils'
 import { StatusBadge, Empty, PageHeader } from '../components/ui'
 import { nextOrderStatuses } from '../validation'
 
 export default function ManageOrders() {
   const { state, dispatch } = useStore()
+  const ask = useConfirm()
   const [filter, setFilter] = useState('All')
 
   const rows = state.orders.filter((o) => filter === 'All' || o.fulfillment === filter)
@@ -66,9 +68,10 @@ export default function ManageOrders() {
                     <select
                       value={o.status}
                       disabled={nextOrderStatuses(o).length === 0}
-                      onChange={(e) => {
+                      onChange={async (e) => {
                         const status = e.target.value
-                        if (status === 'Cancelled' && !confirm(`Cancel order ${o.id}?`)) return
+                        if (status === 'Cancelled' && !(await ask({ message: `Cancel order ${o.id}?`, yes: 'Yes, cancel', no: 'No, keep it' })))
+                          return
                         dispatch({ type: 'SET_ORDER_STATUS', id: o.id, status })
                       }}
                     >

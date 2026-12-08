@@ -1,9 +1,11 @@
 import { useStore } from '../store'
+import { useConfirm } from '../components/Confirm'
 import { peso, fmtDateTime } from '../utils'
 import { StatusBadge, Empty, PageHeader } from '../components/ui'
 
 export default function MyOrders() {
   const { state, dispatch, user } = useStore()
+  const ask = useConfirm()
   const mine = state.orders.filter((o) => o.customerId === user.id)
 
   return (
@@ -37,8 +39,8 @@ export default function MyOrders() {
                 {o.status === 'Pending' && (
                   <button
                     className="btn small danger"
-                    onClick={() =>
-                      confirm(`Cancel order ${o.id}?`) &&
+                    onClick={async () =>
+                      (await ask({ message: `Cancel order ${o.id}?`, yes: 'Yes, cancel', no: 'No, keep it' })) &&
                       dispatch({ type: 'SET_ORDER_STATUS', id: o.id, status: 'Cancelled' })
                     }
                   >

@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { useStore } from '../store'
-import { fmtDate } from '../utils'
+import { useConfirm } from '../components/Confirm'
+import { fmtDate, fmtTime } from '../utils'
 import { StatusBadge, Empty, PageHeader } from '../components/ui'
 import { nextApptStatuses } from '../validation'
 
@@ -8,6 +9,7 @@ const STATUSES = ['Pending', 'Confirmed', 'Completed', 'Cancelled']
 
 export default function ManageAppointments() {
   const { state, dispatch } = useStore()
+  const ask = useConfirm()
   const [filter, setFilter] = useState('All')
 
   const rows = state.appointments
@@ -56,7 +58,7 @@ export default function ManageAppointments() {
                   <td>{a.vet}</td>
                   <td>
                     {fmtDate(a.date)}
-                    <div className="small muted">{a.time}</div>
+                    <div className="small muted">{fmtTime(a.time)}</div>
                   </td>
                   <td>
                     <StatusBadge status={a.status} />
@@ -65,9 +67,10 @@ export default function ManageAppointments() {
                     <select
                       value={a.status}
                       disabled={nextApptStatuses(a).length === 0}
-                      onChange={(e) => {
+                      onChange={async (e) => {
                         const status = e.target.value
-                        if (status === 'Cancelled' && !confirm(`Cancel appointment ${a.id}?`)) return
+                        if (status === 'Cancelled' && !(await ask({ message: `Cancel appointment ${a.id}?`, yes: 'Yes, cancel', no: 'No, keep it' })))
+                          return
                         dispatch({ type: 'SET_APPT_STATUS', id: a.id, status })
                       }}
                     >

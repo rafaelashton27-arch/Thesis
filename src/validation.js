@@ -85,7 +85,7 @@ export const bookingErrors = (f) => ({
   notes: clean(f.notes).length > LIMITS.notesMax ? `Notes must be at most ${LIMITS.notesMax} characters.` : '',
 })
 
-// Accepts 0917 123 4567, 0917-123-4567 or +63 917 123 4567 and returns 09171234567.
+// Returns the 09XXXXXXXXX form (also converts a pasted +63 number).
 export const normalizeContact = (v) =>
   String(v ?? '')
     .replace(/[\s()-]/g, '')
@@ -93,7 +93,7 @@ export const normalizeContact = (v) =>
 
 export const contactError = (v) => {
   if (!String(v ?? '').trim()) return 'Enter a contact number.'
-  if (!/^09\d{9}$/.test(normalizeContact(v))) return 'Enter a valid PH mobile number, e.g. 0917 123 4567.'
+  if (!/^09\d{9}$/.test(normalizeContact(v))) return 'Enter 11 digits starting with 09 (09XXXXXXXXX).'
   return ''
 }
 
