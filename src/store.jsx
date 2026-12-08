@@ -67,6 +67,7 @@ const HANDLED_BY_PAGE = new Set(['BOOK', 'PLACE_ORDER', 'SAVE_PRODUCT', 'ADD_USE
 
 const DEACTIVATED = 'Your account has been deactivated. Please contact the clinic.'
 const EMAIL_TAKEN = 'That email is already registered.'
+const NAME_TAKEN = 'An account with this name already exists.'
 
 const rpc = async (fn, args) => {
   const { data, error } = await supabase.rpc(fn, args)
@@ -299,6 +300,10 @@ export function StoreProvider({ children }) {
           const { data: taken, error: checkError } = await supabase.rpc('email_registered', { p_email: u.email })
           if (taken) return { error: EMAIL_TAKEN, field: 'email' }
           if (checkError && !/email_registered|schema cache/i.test(checkError.message)) return { error: checkError.message }
+          // same name, ignoring upper/lower case and extra spaces (name_registered, supabase/validations.sql)
+          const { data: nameTaken, error: nameError } = await supabase.rpc('name_registered', { p_name: u.name })
+          if (nameTaken) return { error: NAME_TAKEN, field: 'name' }
+          if (nameError && !/name_registered|schema cache/i.test(nameError.message)) return { error: nameError.message }
           const { data: d, error: e } = await createSignupClient().auth.signUp({
             email: u.email,
             password: u.password,

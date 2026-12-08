@@ -64,6 +64,23 @@ $$;
 revoke all on function public.email_registered(text) from public, anon;
 grant execute on function public.email_registered(text) to authenticated;
 
+-- Admin-only: is this name already used by an account? Ignores upper/lower case and extra spaces.
+-- The Add user form calls this too, so two accounts cannot be added with the same name.
+create or replace function public.name_registered(p_name text)
+returns boolean language plpgsql stable security definer set search_path = public as $$
+begin
+  if coalesce(public.app_role(), '') <> 'admin' then
+    raise exception 'You are not allowed to do that.';
+  end if;
+  return exists (
+    select 1 from public.profiles
+    where lower(regexp_replace(trim(name), '\s+', ' ', 'g')) = lower(regexp_replace(trim(p_name), '\s+', ' ', 'g'))
+  );
+end;
+$$;
+revoke all on function public.name_registered(text) from public, anon;
+grant execute on function public.name_registered(text) to authenticated;
+
 -- ---------- APPOINTMENTS ----------------------------------------------
 create or replace function public.check_new_appointment()
 returns trigger language plpgsql security definer set search_path = public as $$

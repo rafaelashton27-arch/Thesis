@@ -30,7 +30,11 @@ export default function Users() {
     if (busy) return
     const email = form.email.trim().toLowerCase()
     const found = {
-      name: nameError(form.name),
+      name:
+        nameError(form.name) ||
+        (state.users.some((u) => clean(u.name).toLowerCase() === clean(form.name).toLowerCase())
+          ? 'An account with this name already exists.'
+          : ''),
       email: emailError(email) || (state.users.some((u) => u.email?.toLowerCase() === email) ? 'That email is already registered.' : ''),
       password: newPasswordError(form.password),
       confirm: form.confirm === form.password ? '' : 'Passwords do not match.',
