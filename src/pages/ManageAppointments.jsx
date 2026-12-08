@@ -51,7 +51,7 @@ export default function ManageAppointments() {
                   <td>{a.id}</td>
                   <td>{a.customerName}</td>
                   <td>
-                    {a.petName} <span className="muted">({a.petType})</span>
+                    {a.petName} <span className="muted">({a.petTypeOther ? `Other: ${a.petTypeOther}` : a.petType})</span>
                     {a.notes && <div className="small muted">{a.notes}</div>}
                   </td>
                   <td>{a.service}</td>

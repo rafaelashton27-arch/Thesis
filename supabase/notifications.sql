@@ -1,6 +1,6 @@
 -- =====================================================================
 -- VetCare: notifications for admins and customers.
--- Run AFTER schema.sql in Supabase > SQL Editor. Safe to run again.
+-- Run AFTER schema.sql and updates.sql in Supabase > SQL Editor. Safe to run again.
 -- =====================================================================
 
 create table if not exists public.notifications (
@@ -44,9 +44,16 @@ begin
     perform public.notify_admins('appointment', 'New appointment',
       format('%s booked %s for %s on %s.', new.customer_name, new.service, new.pet_name, v_when));
   elsif new.status <> old.status and new.customer_id is distinct from auth.uid() then
-    insert into public.notifications (user_id, kind, title, message)
-    values (new.customer_id, 'appointment', 'Appointment ' || lower(new.status),
-      format('Your %s appointment for %s on %s is now %s.', new.service, new.pet_name, v_when, new.status));
+    if new.status = 'Cancelled' then
+      insert into public.notifications (user_id, kind, title, message)
+      values (new.customer_id, 'appointment', 'Appointment cancelled',
+        format('The clinic %s cancelled your %s appointment for %s on %s.',
+          coalesce(nullif(new.cancelled_by, ''), 'staff'), new.service, new.pet_name, v_when));
+    else
+      insert into public.notifications (user_id, kind, title, message)
+      values (new.customer_id, 'appointment', 'Appointment ' || lower(new.status),
+        format('Your %s appointment for %s on %s is now %s.', new.service, new.pet_name, v_when, new.status));
+    end if;
   end if;
   return null;
 end;
@@ -64,9 +71,16 @@ begin
     perform public.notify_admins('order', 'New order',
       format('%s placed order %s for %s.', new.customer_name, new.id, new.fulfillment));
   elsif new.status <> old.status and new.customer_id is distinct from auth.uid() then
-    insert into public.notifications (user_id, kind, title, message)
-    values (new.customer_id, 'order', 'Order ' || lower(new.status),
-      format('Your order %s is now %s.', new.id, new.status));
+    if new.status = 'Cancelled' then
+      insert into public.notifications (user_id, kind, title, message)
+      values (new.customer_id, 'order', 'Order cancelled',
+        format('The clinic %s cancelled your order %s. Any reserved items were returned to stock.',
+          coalesce(nullif(new.cancelled_by, ''), 'staff'), new.id));
+    else
+      insert into public.notifications (user_id, kind, title, message)
+      values (new.customer_id, 'order', 'Order ' || lower(new.status),
+        format('Your order %s is now %s.', new.id, new.status));
+    end if;
   end if;
   return null;
 end;

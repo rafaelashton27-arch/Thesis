@@ -22,7 +22,12 @@ export default function MyOrders() {
                   <strong>#{o.id}</strong>
                   <span className="muted small"> · {fmtDateTime(o.createdAt)}</span>
                 </div>
-                <StatusBadge status={o.status} />
+                <div className="right">
+                  <StatusBadge status={o.status} />
+                  {o.status === 'Cancelled' && (o.cancelledBy === 'staff' || o.cancelledBy === 'admin') && (
+                    <div className="small muted">by the clinic</div>
+                  )}
+                </div>
               </div>
               <ul className="items">
                 {o.items.map((i) => (

@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { useStore } from '../store'
-import { CATEGORIES, DELIVERY_FEE } from '../data/seed'
+import { DELIVERY_FEE } from '../data/seed'
 import { peso } from '../utils'
 import { StockBadge, PageHeader, FieldError } from '../components/ui'
 import Modal from '../components/Modal'
@@ -136,7 +136,7 @@ export default function Shop({ cart, setCart, goToOrders }) {
               onChange={(e) => setSearch(e.target.value)}
             />
             <div className="chips">
-              {['All', ...CATEGORIES].map((c) => (
+              {['All', ...state.categories].map((c) => (
                 <button key={c} className={category === c ? 'chip active' : 'chip'} onClick={() => setCategory(c)}>
                   {c}
                 </button>

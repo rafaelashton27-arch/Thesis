@@ -1,0 +1,158 @@
+-- =====================================================================
+-- VetCare: product categories, "Other" pet type, cancellation rules.
+-- Run AFTER schema.sql and BEFORE validations.sql / notifications.sql.
+-- Safe to run again.
+-- Keep CANCEL_HOURS_BEFORE in src/data/seed.js equal to v_cancel_hours below.
+-- =====================================================================
+
+-- ---------- NEW COLUMNS ------------------------------------------------
+-- the pet type typed by the customer when "Other" is chosen
+alter table public.appointments add column if not exists pet_type_other text not null default '';
+-- who cancelled: 'customer', 'staff' or 'admin' (empty while not cancelled)
+alter table public.appointments add column if not exists cancelled_by text not null default '';
+alter table public.orders       add column if not exists cancelled_by text not null default '';
+
+-- ---------- PRODUCT CATEGORIES ------------------------------------------
+create table if not exists public.categories (
+  name text primary key,
+  created_at timestamptz not null default now()
+);
+-- names are unique regardless of upper/lower case
+create unique index if not exists categories_name_lower_idx on public.categories (lower(name));
+
+insert into public.categories (name)
+select c from unnest(array['Food', 'Treats', 'Health', 'Grooming', 'Accessories']) as c
+where not exists (select 1 from public.categories where lower(name) = lower(c));
+
+-- keep categories that products already use
+insert into public.categories (name)
+select distinct p.category from public.products p
+where not exists (select 1 from public.categories c where lower(c.name) = lower(p.category));
+
+alter table public.categories enable row level security;
+
+drop policy if exists "categories: read" on public.categories;
+create policy "categories: read" on public.categories
+  for select to authenticated using (true);
+
+drop policy if exists "categories: admin insert" on public.categories;
+create policy "categories: admin insert" on public.categories
+  for insert to authenticated with check (public.app_role() = 'admin');
+
+create or replace function public.check_category()
+returns trigger language plpgsql set search_path = public as $$
+begin
+  new.name := trim(regexp_replace(new.name, '\s+', ' ', 'g'));
+  if char_length(new.name) not between 2 and 30 or new.name !~ '^[[:alpha:]][[:alpha:][:digit:] &''-]*$' then
+    raise exception 'Category name must be 2 to 30 letters, numbers, spaces, & or -.';
+  end if;
+  if exists (select 1 from public.categories c where lower(c.name) = lower(new.name)) then
+    raise exception 'That category already exists.';
+  end if;
+  new.created_at := now();
+  return new;
+end;
+$$;
+
+drop trigger if exists check_category on public.categories;
+create trigger check_category before insert on public.categories
+  for each row execute function public.check_category();
+
+-- ---------- STATUS CHANGES ---------------------------------------------
+-- Change an order's status. Cancelling puts the items back into stock and records who cancelled.
+-- Staff/admin can set any status; a customer can only cancel their own Pending order.
+create or replace function public.set_order_status(p_id text, p_status text)
+returns void
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  o public.orders;
+  r text := public.app_role();
+begin
+  if auth.uid() is null then raise exception 'Please log in first.'; end if;
+
+  select * into o from public.orders where id = p_id for update;
+  if not found then raise exception 'Order not found.'; end if;
+
+  if r in ('admin', 'staff') then
+    null;
+  elsif o.customer_id = auth.uid() and o.status = 'Pending' and p_status = 'Cancelled' then
+    null;
+  else
+    raise exception 'You are not allowed to do that.';
+  end if;
+
+  if o.status = 'Cancelled' then raise exception 'A cancelled order cannot be changed.'; end if;
+
+  if p_status not in ('Pending', 'Preparing', 'Ready for Pickup', 'Out for Delivery', 'Completed', 'Cancelled') then
+    raise exception 'Invalid status.';
+  end if;
+
+  if p_status = 'Cancelled' then
+    update public.products p
+    set stock = p.stock + i.qty
+    from public.order_items i
+    where i.order_id = o.id and i.product_id = p.id;
+  end if;
+
+  update public.orders
+  set status = p_status,
+      cancelled_by = case when p_status = 'Cancelled' then coalesce(r, 'customer') else cancelled_by end
+  where id = p_id;
+end;
+$$;
+
+-- Change an appointment's status and record who cancelled.
+-- Staff/admin can set any status. A customer can cancel their own booking only until
+-- v_cancel_hours before the appointment starts.
+create or replace function public.set_appointment_status(p_id text, p_status text)
+returns void
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  a public.appointments;
+  r text := public.app_role();
+  v_cancel_hours integer := 24;
+  v_now timestamp := now() at time zone 'Asia/Manila';
+begin
+  if auth.uid() is null then raise exception 'Please log in first.'; end if;
+
+  select * into a from public.appointments where id = p_id;
+  if not found then raise exception 'Appointment not found.'; end if;
+
+  if r in ('admin', 'staff') then
+    null;
+  elsif a.customer_id = auth.uid() and p_status = 'Cancelled' and a.status in ('Pending', 'Confirmed') then
+    if a.appt_date + a.appt_time::time - make_interval(hours => v_cancel_hours) <= v_now then
+      raise exception 'Appointments can only be cancelled up to % hours before the schedule. Please contact the clinic.', v_cancel_hours;
+    end if;
+  else
+    raise exception 'You are not allowed to do that.';
+  end if;
+
+  update public.appointments
+  set status = p_status,
+      cancelled_by = case when p_status = 'Cancelled' then coalesce(r, 'customer') else cancelled_by end
+  where id = p_id;
+end;
+$$;
+
+revoke all on function public.set_order_status(text, text)       from public, anon;
+revoke all on function public.set_appointment_status(text, text) from public, anon;
+grant execute on function public.set_order_status(text, text)       to authenticated;
+grant execute on function public.set_appointment_status(text, text) to authenticated;
+
+-- ---------- REAL-TIME ---------------------------------------------------
+do $$
+begin
+  if not exists (
+    select 1 from pg_publication_tables
+    where pubname = 'supabase_realtime' and schemaname = 'public' and tablename = 'categories'
+  ) then
+    alter publication supabase_realtime add table public.categories;
+  end if;
+end $$;
