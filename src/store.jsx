@@ -83,6 +83,8 @@ export function StoreProvider({ children }) {
   const [profile, setProfile] = useState(null)
   const [data, setData] = useState(EMPTY)
   const [loading, setLoading] = useState(isConfigured)
+  // true while the tables are still arriving after login: the app shows each tab's skeleton meanwhile
+  const [dataLoading, setDataLoading] = useState(isConfigured)
   const [error, setError] = useState('')
   const timer = useRef(null)
   const live = useRef(null)
@@ -145,6 +147,7 @@ export function StoreProvider({ children }) {
     if (!userId) return
     let active = true
     setLoading(true)
+    setDataLoading(true)
     ;(async () => {
       const { data: prof, error: e } = await supabase.from('profiles').select('*').eq('id', userId).single()
       if (!active) return
@@ -160,8 +163,10 @@ export function StoreProvider({ children }) {
         return
       }
       setProfile(mapUser(prof))
+      // the profile is enough to draw the top bar and menu; the page shows its skeleton until the data is in
+      setLoading(false)
       await refetch()
-      if (active) setLoading(false)
+      if (active) setDataLoading(false)
     })()
     return () => {
       active = false
@@ -395,6 +400,7 @@ export function StoreProvider({ children }) {
       user: profile,
       slotsVersion,
       loading,
+      dataLoading,
       error,
       clearError,
       signIn,
@@ -402,7 +408,7 @@ export function StoreProvider({ children }) {
       signOut,
       isConfigured,
     }),
-    [data, profile, slotsVersion, dispatch, loading, error, clearError, signIn, signUp, signOut]
+    [data, profile, slotsVersion, dispatch, loading, dataLoading, error, clearError, signIn, signUp, signOut]
   )
 
   return <StoreContext.Provider value={value}>{children}</StoreContext.Provider>
