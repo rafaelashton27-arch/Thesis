@@ -692,6 +692,210 @@ $$;
 revoke all on function public.reschedule_appointment(text, date, text, text) from public, anon;
 grant execute on function public.reschedule_appointment(text, date, text, text) to authenticated;
 
+-- ---------- RESCHEDULE REQUESTS ---------------------------------------------
+-- Customers do not move appointments themselves: they ask for a new date, time or vet, and staff
+-- approve (the appointment moves) or decline it. One open request per appointment.
+create table if not exists public.reschedule_requests (
+  id uuid primary key default gen_random_uuid(),
+  appointment_id text not null references public.appointments(id) on delete cascade,
+  customer_id uuid not null references public.profiles(id) on delete cascade,
+  new_date date not null,
+  new_time text not null,
+  new_vet text not null,
+  reason text not null default '' check (char_length(reason) <= 300),
+  status text not null default 'Pending' check (status in ('Pending', 'Approved', 'Declined', 'Withdrawn', 'Closed')),
+  staff_note text not null default '' check (char_length(staff_note) <= 300),
+  decided_by uuid references public.profiles(id) on delete set null,
+  decided_at timestamptz,
+  created_at timestamptz not null default now()
+);
+create unique index if not exists reschedule_requests_one_open
+  on public.reschedule_requests (appointment_id) where status = 'Pending';
+
+alter table public.reschedule_requests enable row level security;
+grant select on public.reschedule_requests to authenticated;
+drop policy if exists "reschedule_requests: read" on public.reschedule_requests;
+create policy "reschedule_requests: read" on public.reschedule_requests for select to authenticated
+  using (customer_id = auth.uid() or public.app_role() in ('admin', 'staff'));
+
+-- the new date, time and vet must be bookable (shared by the request and the approval)
+create or replace function public.check_reschedule_target(a public.appointments, p_date date, p_time text, p_vet text)
+returns void language plpgsql stable security definer set search_path = public as $$
+declare
+  v_now timestamp := now() at time zone 'Asia/Manila';
+begin
+  if a.status not in ('Pending', 'Confirmed') then
+    raise exception 'Only pending or confirmed appointments can be rescheduled.';
+  end if;
+  if a.appt_date + a.appt_time::time <= v_now then raise exception 'This appointment has already started.'; end if;
+  if p_date = a.appt_date and p_time = a.appt_time and p_vet = a.vet then
+    raise exception 'Choose a different date, time or veterinarian.';
+  end if;
+  if not exists (select 1 from public.vets where name = p_vet and resigned_at is null) then
+    raise exception 'Choose a valid veterinarian.';
+  end if;
+  if not exists (select 1 from public.time_slots where slot_time = p_time) then
+    raise exception 'Choose a valid time slot.';
+  end if;
+  if p_date + p_time::time <= v_now then raise exception 'That date and time has already passed.'; end if;
+  if p_date > v_now::date + 60 then raise exception 'You can book up to 60 days ahead.'; end if;
+  if exists (select 1 from public.appointments b where b.id <> a.id and b.vet = p_vet and b.appt_date = p_date
+             and b.appt_time = p_time and b.status <> 'Cancelled') then
+    raise exception 'That slot is already taken. Pick another time.';
+  end if;
+  if exists (select 1 from public.appointments b where b.id <> a.id and b.customer_id = a.customer_id
+             and lower(b.pet_name) = lower(a.pet_name) and b.appt_date = p_date and b.appt_time = p_time
+             and b.status <> 'Cancelled') then
+    raise exception 'This pet already has an appointment at that time.';
+  end if;
+end;
+$$;
+revoke all on function public.check_reschedule_target(public.appointments, date, text, text) from public, anon, authenticated;
+
+-- staff move an appointment (directly, or by approving a request); customers send a request instead
+create or replace function public.reschedule_appointment(p_id text, p_date date, p_time text, p_vet text)
+returns void language plpgsql security definer set search_path = public as $$
+declare
+  a public.appointments;
+  r text := public.app_role();
+  v_when text;
+  v_request boolean := coalesce(current_setting('app.approving_request', true), '') = '1';
+begin
+  if auth.uid() is null then raise exception 'Please log in first.'; end if;
+  if not public.is_active() then raise exception 'Your account has been deactivated.'; end if;
+  if r = 'admin' then
+    raise exception 'Admins can view appointments only. Appointments are rescheduled by staff.';
+  elsif r is distinct from 'staff' then
+    raise exception 'Send a reschedule request instead. The clinic staff will approve or decline it.';
+  end if;
+
+  select * into a from public.appointments where id = p_id for update;
+  if not found then raise exception 'Appointment not found.'; end if;
+  perform public.check_reschedule_target(a, p_date, p_time, p_vet);
+
+  update public.appointments set appt_date = p_date, appt_time = p_time, vet = p_vet where id = a.id;
+  -- any other open request for this appointment no longer applies
+  update public.reschedule_requests set status = 'Closed', decided_at = now()
+  where appointment_id = a.id and status = 'Pending';
+
+  v_when := to_char(p_date, 'Mon FMDD, YYYY') || ' at ' || to_char(p_time::time, 'FMHH12:MI AM');
+  insert into public.notifications (user_id, kind, title, message)
+  values (a.customer_id, 'appointment',
+    case when v_request then 'Reschedule request approved' else 'Appointment rescheduled' end,
+    case when v_request
+      then format('Your %s appointment for %s is now on %s with %s.', a.service, a.pet_name, v_when, p_vet)
+      else format('The clinic moved your %s appointment for %s to %s with %s.', a.service, a.pet_name, v_when, p_vet) end);
+exception
+  when unique_violation then raise exception 'That slot was just taken. Pick another time.';
+end;
+$$;
+
+-- a customer asks for a new date, time or vet
+create or replace function public.request_reschedule(p_appt text, p_date date, p_time text, p_vet text, p_reason text)
+returns void language plpgsql security definer set search_path = public as $$
+declare
+  a public.appointments;
+  v_reason text := trim(coalesce(p_reason, ''));
+  v_when text;
+begin
+  if auth.uid() is null then raise exception 'Please log in first.'; end if;
+  if not public.is_active() then raise exception 'Your account has been deactivated.'; end if;
+  select * into a from public.appointments where id = p_appt for update;
+  if not found or a.customer_id is distinct from auth.uid() then raise exception 'Appointment not found.'; end if;
+  if char_length(v_reason) > 300 then raise exception 'Reason must be at most 300 characters.'; end if;
+  if exists (select 1 from public.reschedule_requests where appointment_id = a.id and status = 'Pending') then
+    raise exception 'You already have a reschedule request for this appointment. Withdraw it first to send a new one.';
+  end if;
+  perform public.check_reschedule_target(a, p_date, p_time, p_vet);
+
+  insert into public.reschedule_requests (appointment_id, customer_id, new_date, new_time, new_vet, reason)
+  values (a.id, a.customer_id, p_date, p_time, p_vet, v_reason);
+
+  v_when := to_char(p_date, 'Mon FMDD, YYYY') || ' at ' || to_char(p_time::time, 'FMHH12:MI AM');
+  insert into public.notifications (user_id, kind, title, message)
+  select id, 'appointment', 'Reschedule requested',
+    format('%s asked to move appointment %s (%s for %s) to %s with %s.', a.customer_name, a.id, a.service, a.pet_name, v_when, p_vet)
+  from public.profiles where role in ('admin', 'staff') and active;
+end;
+$$;
+
+-- the customer takes their open request back
+create or replace function public.withdraw_reschedule_request(p_id uuid)
+returns void language plpgsql security definer set search_path = public as $$
+begin
+  if auth.uid() is null then raise exception 'Please log in first.'; end if;
+  update public.reschedule_requests set status = 'Withdrawn', decided_at = now()
+  where id = p_id and customer_id = auth.uid() and status = 'Pending';
+  if not found then raise exception 'That request is no longer open.'; end if;
+end;
+$$;
+
+-- staff approve (the appointment moves) or decline (with an optional note for the customer)
+create or replace function public.decide_reschedule_request(p_id uuid, p_approve boolean, p_note text)
+returns void language plpgsql security definer set search_path = public as $$
+declare
+  q public.reschedule_requests;
+  a public.appointments;
+  v_note text := trim(coalesce(p_note, ''));
+begin
+  if auth.uid() is null then raise exception 'Please log in first.'; end if;
+  if not public.is_active() then raise exception 'Your account has been deactivated.'; end if;
+  if public.app_role() is distinct from 'staff' then
+    raise exception 'Reschedule requests are handled by staff.';
+  end if;
+  if char_length(v_note) > 300 then raise exception 'Note must be at most 300 characters.'; end if;
+  select * into q from public.reschedule_requests where id = p_id for update;
+  if not found or q.status <> 'Pending' then raise exception 'That request is no longer open.'; end if;
+  select * into a from public.appointments where id = q.appointment_id;
+
+  update public.reschedule_requests
+  set status = case when p_approve then 'Approved' else 'Declined' end,
+      staff_note = v_note, decided_by = auth.uid(), decided_at = now()
+  where id = p_id;
+
+  if p_approve then
+    perform set_config('app.approving_request', '1', true);
+    perform public.reschedule_appointment(q.appointment_id, q.new_date, q.new_time, q.new_vet);
+    perform set_config('app.approving_request', '', true);
+  else
+    insert into public.notifications (user_id, kind, title, message)
+    values (q.customer_id, 'appointment', 'Reschedule request declined',
+      format('Your request to move the %s appointment for %s was declined. It stays on %s at %s with %s.%s',
+        a.service, a.pet_name, to_char(a.appt_date, 'Mon FMDD, YYYY'), to_char(a.appt_time::time, 'FMHH12:MI AM'),
+        a.vet, case when v_note <> '' then ' Note from the clinic: ' || v_note else '' end));
+  end if;
+end;
+$$;
+
+-- an appointment that is cancelled or completed closes its open request
+create or replace function public.close_reschedule_requests()
+returns trigger language plpgsql security definer set search_path = public as $$
+begin
+  if new.status in ('Cancelled', 'Completed') and new.status <> old.status then
+    update public.reschedule_requests set status = 'Closed', decided_at = now()
+    where appointment_id = new.id and status = 'Pending';
+  end if;
+  return new;
+end;
+$$;
+drop trigger if exists close_reschedule_requests on public.appointments;
+create trigger close_reschedule_requests after update of status on public.appointments
+  for each row execute function public.close_reschedule_requests();
+
+revoke all on function public.request_reschedule(text, date, text, text, text) from public, anon;
+revoke all on function public.withdraw_reschedule_request(uuid) from public, anon;
+revoke all on function public.decide_reschedule_request(uuid, boolean, text) from public, anon;
+grant execute on function public.request_reschedule(text, date, text, text, text) to authenticated;
+grant execute on function public.withdraw_reschedule_request(uuid) to authenticated;
+grant execute on function public.decide_reschedule_request(uuid, boolean, text) to authenticated;
+
+do $$ begin
+  if not exists (select 1 from pg_publication_tables
+                 where pubname = 'supabase_realtime' and schemaname = 'public' and tablename = 'reschedule_requests') then
+    alter publication supabase_realtime add table public.reschedule_requests;
+  end if;
+end $$;
+
 -- ---------- REAL-TIME ---------------------------------------------------
 do $$
 begin

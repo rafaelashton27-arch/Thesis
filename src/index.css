@@ -499,3 +499,9 @@ td .row + .small.muted { margin-top: 6px; }
 .resign-panel { display: grid; gap: 8px; margin-top: 10px; padding: 10px 12px; border: 1px solid var(--line); border-radius: 10px; background: var(--bg); }
 .resign-panel label { display: grid; gap: 4px; font-size: 13px; }
 .cat-row strong + .badge { margin-left: 6px; vertical-align: middle; }
+
+/* ---------- Reschedule requests ---------- */
+.request-note { margin-top: 6px; padding: 6px 10px; border-radius: 8px; font-size: 0.8rem; background: var(--info-bg); color: var(--info); }
+.request-note.declined { background: var(--bad-bg); color: var(--bad); }
+td .request-note { max-width: 240px; }
+.request-actions { margin-bottom: 6px; }

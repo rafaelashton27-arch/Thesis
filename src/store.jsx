@@ -75,11 +75,12 @@ const EMPTY = {
   vets: FALLBACK_VETS,
   services: FALLBACK_SERVICES,
   slots: FALLBACK_SLOTS,
+  requests: [],
 }
 
 // Actions whose pages show their own error message (no top banner needed).
 const HANDLED_BY_PAGE = new Set(['BOOK', 'PLACE_ORDER', 'SAVE_PRODUCT', 'ADD_USER', 'ADD_CATEGORY', 'RENAME_CATEGORY', 'DELETE_CATEGORY',
-  'SAVE_VET', 'DELETE_VET', 'RESIGN_VET', 'REHIRE_VET', 'RESCHEDULE_APPT', 'SAVE_SERVICE', 'DELETE_SERVICE', 'SAVE_SLOT', 'DELETE_SLOT'])
+  'SAVE_VET', 'DELETE_VET', 'RESIGN_VET', 'REHIRE_VET', 'RESCHEDULE_APPT', 'REQUEST_RESCHEDULE', 'DECIDE_RESCHEDULE', 'SAVE_SERVICE', 'DELETE_SERVICE', 'SAVE_SLOT', 'DELETE_SLOT'])
 
 const DEACTIVATED = 'Your account has been deactivated. Please contact the clinic.'
 const EMAIL_TAKEN = 'That email is already registered.'
@@ -107,7 +108,7 @@ export function StoreProvider({ children }) {
 
   // ---------- load everything the current user is allowed to see ----------
   const refetch = useCallback(async () => {
-    const [p, a, o, u, n, c, v, s, t] = await Promise.all([
+    const [p, a, o, u, n, c, v, s, t, rq] = await Promise.all([
       supabase.from('products').select('*').order('name'),
       supabase.from('appointments').select('*').order('created_at', { ascending: false }),
       supabase.from('orders').select('*, order_items(*)').order('created_at', { ascending: false }),
@@ -117,6 +118,7 @@ export function StoreProvider({ children }) {
       supabase.from('vets').select('id, name, resigned_at').order('name'),
       supabase.from('services').select('id, name, price').order('name'),
       supabase.from('time_slots').select('id, slot_time').order('slot_time'),
+      supabase.from('reschedule_requests').select('*').order('created_at', { ascending: false }),
     ])
     if (n.error) console.warn('Notifications not loaded (run supabase/notifications.sql):', n.error.message)
     const err = p.error || a.error || o.error || u.error
@@ -136,6 +138,18 @@ export function StoreProvider({ children }) {
       vets: v.data?.length ? v.data.map((x) => ({ id: x.id, name: x.name, resigned: !!x.resigned_at })) : FALLBACK_VETS,
       services: s.data?.length ? s.data.map((x) => ({ ...x, price: Number(x.price) })) : FALLBACK_SERVICES,
       slots: t.data?.length ? t.data.map((x) => ({ id: x.id, time: x.slot_time })) : FALLBACK_SLOTS,
+      // reschedule requests, newest first (customers see only their own)
+      requests: (rq.data || []).map((x) => ({
+        id: x.id,
+        appointmentId: x.appointment_id,
+        date: x.new_date,
+        time: x.new_time,
+        vet: x.new_vet,
+        reason: x.reason,
+        status: x.status,
+        staffNote: x.staff_note,
+        createdAt: x.created_at,
+      })),
     })
   }, [])
 
@@ -202,7 +216,7 @@ export function StoreProvider({ children }) {
       timer.current = setTimeout(refetch, 250)
     }
     const channel = supabase.channel('vetcare-live')
-    for (const table of ['products', 'appointments', 'orders', 'order_items', 'profiles', 'categories', 'vets', 'services', 'time_slots']) {
+    for (const table of ['products', 'appointments', 'orders', 'order_items', 'profiles', 'categories', 'vets', 'services', 'time_slots', 'reschedule_requests']) {
       channel.on('postgres_changes', { event: '*', schema: 'public', table }, schedule)
     }
     // customers cannot see each other's appointments, so a signal (no personal data) is sent instead
@@ -268,6 +282,12 @@ export function StoreProvider({ children }) {
           }
           return { id: row.id }
         }
+        case 'REQUEST_RESCHEDULE':
+          return rpc('request_reschedule', { p_appt: a.id, p_date: a.date, p_time: a.time, p_vet: a.vet, p_reason: a.reason || '' })
+        case 'WITHDRAW_RESCHEDULE':
+          return rpc('withdraw_reschedule_request', { p_id: a.id })
+        case 'DECIDE_RESCHEDULE':
+          return rpc('decide_reschedule_request', { p_id: a.id, p_approve: a.approve, p_note: a.note || '' })
         case 'RESCHEDULE_APPT':
           return rpc('reschedule_appointment', { p_id: a.id, p_date: a.date, p_time: a.time, p_vet: a.vet })
         case 'SET_APPT_STATUS':
@@ -413,7 +433,7 @@ export function StoreProvider({ children }) {
         return res
       }
       if (res.error && !HANDLED_BY_PAGE.has(a.type)) setError(res.error)
-      if (!res.error && (a.type === 'BOOK' || a.type === 'SET_APPT_STATUS' || a.type === 'RESCHEDULE_APPT')) {
+      if (!res.error && (a.type === 'BOOK' || a.type === 'SET_APPT_STATUS' || a.type === 'RESCHEDULE_APPT' || a.type === 'DECIDE_RESCHEDULE')) {
         live.current?.send({ type: 'broadcast', event: 'slots', payload: {} })
       }
       await refetch()

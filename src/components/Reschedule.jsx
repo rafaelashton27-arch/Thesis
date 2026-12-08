@@ -1,5 +1,6 @@
 // Move an upcoming appointment to another date, time or veterinarian.
-// Used by staff (Appointments page) and by customers (My appointments). The database checks it again.
+// Staff move it straight away (Appointments page). Customers (My appointments) send a request instead,
+// which staff approve or decline: pass `request`. The database checks both again.
 import { useEffect, useState } from 'react'
 import { useStore } from '../store'
 import { useConfirm } from './Confirm'
@@ -9,7 +10,7 @@ import { supabase } from '../supabaseClient'
 import { LIMITS, dateError, slotPassed } from '../validation'
 import { todayISO, dateISO, fmtDate, fmtTime } from '../utils'
 
-export default function RescheduleModal({ appt, onClose, onDone }) {
+export default function RescheduleModal({ appt, request = false, onClose, onDone }) {
   const { state, dispatch, slotsVersion } = useStore()
   const ask = useConfirm()
   // resigned veterinarians cannot be booked
@@ -20,6 +21,7 @@ export default function RescheduleModal({ appt, onClose, onDone }) {
     date: appt.date < todayISO() ? todayISO() : appt.date,
     time: '',
   }))
+  const [reason, setReason] = useState('')
   const [err, setErr] = useState('')
   const [busy, setBusy] = useState(false)
   const [taken, setTaken] = useState({ key: '', times: [] })
@@ -67,23 +69,40 @@ export default function RescheduleModal({ appt, onClose, onDone }) {
     setErr(found)
     if (found) return
     const vetPart = form.vet !== appt.vet ? ` with ${form.vet}` : ''
+    const target = `${fmtDate(form.date)} at ${fmtTime(form.time)}${vetPart}`
     if (
-      !(await ask({
-        message: `Move the appointment for ${appt.petName} from ${fmtDate(appt.date)} at ${fmtTime(appt.time)} to ${fmtDate(form.date)} at ${fmtTime(form.time)}${vetPart}?`,
-        yes: 'Reschedule',
-        no: 'Go back',
-      }))
+      !(await ask(
+        request
+          ? {
+              message: `Ask the clinic to move the appointment for ${appt.petName} to ${target}? It stays on ${fmtDate(appt.date)} at ${fmtTime(appt.time)} until staff approve.`,
+              yes: 'Send request',
+              no: 'Go back',
+            }
+          : {
+              message: `Move the appointment for ${appt.petName} from ${fmtDate(appt.date)} at ${fmtTime(appt.time)} to ${target}?`,
+              yes: 'Reschedule',
+              no: 'Go back',
+            }
+      ))
     )
       return
     setBusy(true)
-    const res = await dispatch({ type: 'RESCHEDULE_APPT', id: appt.id, ...form })
+    const res = await dispatch(
+      request
+        ? { type: 'REQUEST_RESCHEDULE', id: appt.id, ...form, reason: reason.trim() }
+        : { type: 'RESCHEDULE_APPT', id: appt.id, ...form }
+    )
     setBusy(false)
     if (res.error) return setErr(res.error)
-    onDone(`Appointment ${appt.id} moved to ${fmtDate(form.date)} at ${fmtTime(form.time)}${vetPart}.`)
+    onDone(
+      request
+        ? `Request sent. We'll notify you when the clinic approves or declines moving it to ${target}.`
+        : `Appointment ${appt.id} moved to ${target}.`
+    )
   }
 
   return (
-    <FormModal title={`Reschedule ${appt.id}`} onClose={() => !busy && onClose()}>
+    <FormModal title={request ? 'Request reschedule' : `Reschedule ${appt.id}`} onClose={() => !busy && onClose()}>
       <form className="form" onSubmit={submit} noValidate>
         <div className="small muted">
           {appt.petName} · {appt.service} · now {fmtDate(appt.date)} at {fmtTime(appt.time)} with {appt.vet}
@@ -130,13 +149,22 @@ export default function RescheduleModal({ appt, onClose, onDone }) {
             })}
           </div>
         </div>
+        {request && (
+          <label>
+            Reason (optional)
+            <textarea rows={2} maxLength={LIMITS.notesMax} value={reason} onChange={(e) => setReason(e.target.value)} />
+            <span className="muted small">
+              {reason.length}/{LIMITS.notesMax}
+            </span>
+          </label>
+        )}
         <FieldError>{err}</FieldError>
         <div className="form-modal-actions">
           <button className="btn" type="button" disabled={busy} onClick={onClose}>
             Cancel
           </button>
           <button className="btn primary" type="submit" disabled={busy}>
-            {busy ? 'Saving...' : 'Reschedule'}
+            {busy ? (request ? 'Sending...' : 'Saving...') : request ? 'Send request' : 'Reschedule'}
           </button>
         </div>
       </form>
