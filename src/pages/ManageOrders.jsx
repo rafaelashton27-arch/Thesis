@@ -13,7 +13,8 @@ export default function ManageOrders() {
   const { state, dispatch, user } = useStore()
   // admins can only view orders; staff update them
   const canManage = user.role === 'staff'
-  // only the admin archives orders (staff can still view the Archived list)
+  // archived orders belong to the admin: only the admin sees and manages them
+  // (the database does not even send archived orders to staff)
   const canArchive = user.role === 'admin'
   const ask = useConfirm()
   const [filter, setFilter] = useState('All')
@@ -31,7 +32,9 @@ export default function ManageOrders() {
   // finished orders can be archived; they move out of the main list but are never deleted
   const archived = state.orders.filter((o) => o.archivedAt)
   const active = state.orders.filter((o) => !o.archivedAt)
-  const rows = (showArchived ? archived : active).filter((o) => (filter === 'All' || o.fulfillment === filter) && matches(o))
+  const rows = (canArchive && showArchived ? archived : active).filter(
+    (o) => (filter === 'All' || o.fulfillment === filter) && matches(o)
+  )
 
   const setArchived = async (o, value) => {
     const ok = await ask(
@@ -73,14 +76,26 @@ export default function ManageOrders() {
         </div>
       </PageHeader>
 
-      <div className="tabs view-tabs" role="group" aria-label="Which orders">
-        <button type="button" className={showArchived ? '' : 'active'} aria-pressed={!showArchived} onClick={() => setShowArchived(false)}>
-          Active <span className="tab-count">{active.length}</span>
-        </button>
-        <button type="button" className={showArchived ? 'active' : ''} aria-pressed={showArchived} onClick={() => setShowArchived(true)}>
-          Archived <span className="tab-count">{archived.length}</span>
-        </button>
-      </div>
+      {canArchive && (
+        <div className="tabs view-tabs" role="group" aria-label="Which orders">
+          <button
+            type="button"
+            className={showArchived ? '' : 'active'}
+            aria-pressed={!showArchived}
+            onClick={() => setShowArchived(false)}
+          >
+            Active <span className="tab-count">{active.length}</span>
+          </button>
+          <button
+            type="button"
+            className={showArchived ? 'active' : ''}
+            aria-pressed={showArchived}
+            onClick={() => setShowArchived(true)}
+          >
+            Archived <span className="tab-count">{archived.length}</span>
+          </button>
+        </div>
+      )}
 
       {rows.length === 0 ? (
         <Empty>{query ? `No orders match "${search.trim()}".` : showArchived ? 'No archived orders.' : 'No orders found.'}</Empty>
@@ -136,7 +151,7 @@ export default function ManageOrders() {
                   {canManage && (
                     <td>
                       {nextOrderStatuses(o).length === 0 ? (
-                        <span className="muted small">{o.archivedAt ? 'Archived' : 'No further changes'}</span>
+                        <span className="muted small">No further changes</span>
                       ) : (
                         <select
                           value={o.status}
