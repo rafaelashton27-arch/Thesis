@@ -180,6 +180,8 @@ export default function Users() {
                 <td>
                   {u.id === me.id ? (
                     <span className="muted small">This is you</span>
+                  ) : u.role === 'admin' && u.active ? (
+                    <span className="muted small">Admin cannot be deactivated</span>
                   ) : u.active ? (
                     <button
                       className="btn small danger"
