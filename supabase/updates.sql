@@ -207,8 +207,11 @@ begin
   select * into a from public.appointments where id = p_id;
   if not found then raise exception 'Appointment not found.'; end if;
 
-  if r in ('admin', 'staff') then
+  -- staff handle appointments; admins can only view them
+  if r = 'staff' then
     null;
+  elsif r = 'admin' then
+    raise exception 'Admins can view appointments only. Appointment status is managed by staff.';
   elsif a.customer_id = auth.uid() and p_status = 'Cancelled' and a.status in ('Pending', 'Confirmed') then
     if a.appt_date + a.appt_time::time - make_interval(hours => v_cancel_hours) <= v_now then
       raise exception 'Appointments can only be cancelled up to % hours before the schedule. Please contact the clinic.', v_cancel_hours;

@@ -8,7 +8,9 @@ import { nextApptStatuses, apptStarted, apptOngoing } from '../validation'
 const STATUSES = ['Pending', 'Confirmed', 'Completed', 'Cancelled']
 
 export default function ManageAppointments() {
-  const { state, dispatch } = useStore()
+  const { state, dispatch, user } = useStore()
+  // admins can only view appointments; staff update them (the database enforces this too)
+  const canManage = user.role === 'staff'
   const ask = useConfirm()
   const [filter, setFilter] = useState('All')
   // re-check every 30 seconds, so "Mark as completed" appears when an appointment starts
@@ -44,7 +46,14 @@ export default function ManageAppointments() {
 
   return (
     <>
-      <PageHeader title="Appointments" subtitle="Confirm, complete or cancel customer bookings.">
+      <PageHeader
+        title="Appointments"
+        subtitle={
+          canManage
+            ? 'Confirm, complete or cancel customer bookings.'
+            : 'Track customer appointments. Appointment status is updated by staff.'
+        }
+      >
         <select value={filter} onChange={(e) => setFilter(e.target.value)}>
           <option>All</option>
           {STATUSES.map((s) => (
@@ -67,7 +76,7 @@ export default function ManageAppointments() {
                 <th>Vet</th>
                 <th>Schedule</th>
                 <th>Status</th>
-                <th>Update</th>
+                {canManage && <th>Update</th>}
               </tr>
             </thead>
             <tbody>
@@ -91,39 +100,41 @@ export default function ManageAppointments() {
                       {a.status === 'Confirmed' && apptOngoing(a, now) && <span className="badge ongoing">Ongoing</span>}
                     </div>
                   </td>
-                  <td>
-                    {(() => {
-                      const next = nextApptStatuses(a, now)
-                      const canComplete = next.includes('Completed')
-                      const others = next.filter((s) => s !== 'Completed')
-                      return (
-                        <>
-                          <div className="row">
-                            {canComplete && (
-                              <button className="btn small primary" onClick={() => update(a, 'Completed')}>
-                                Mark as completed
-                              </button>
-                            )}
-                            {others.length > 0 ? (
-                              <select value={a.status} onChange={(e) => update(a, e.target.value)}>
-                                {[a.status, ...others].map((s) => (
-                                  <option key={s}>{s}</option>
-                                ))}
-                              </select>
-                            ) : (
-                              !canComplete && <span className="muted small">No further changes</span>
-                            )}
-                          </div>
-                          {a.status === 'Confirmed' && !apptStarted(a, now) && (
-                            <div className="small muted">
-                              Can be completed from {fmtTime(a.time)}
-                              {a.date !== todayISO() && ` on ${fmtDate(a.date)}`}
+                  {canManage && (
+                    <td>
+                      {(() => {
+                        const next = nextApptStatuses(a, now)
+                        const canComplete = next.includes('Completed')
+                        const others = next.filter((s) => s !== 'Completed')
+                        return (
+                          <>
+                            <div className="row">
+                              {canComplete && (
+                                <button className="btn small primary" onClick={() => update(a, 'Completed')}>
+                                  Mark as completed
+                                </button>
+                              )}
+                              {others.length > 0 ? (
+                                <select value={a.status} onChange={(e) => update(a, e.target.value)}>
+                                  {[a.status, ...others].map((s) => (
+                                    <option key={s}>{s}</option>
+                                  ))}
+                                </select>
+                              ) : (
+                                !canComplete && <span className="muted small">No further changes</span>
+                              )}
                             </div>
-                          )}
-                        </>
-                      )
-                    })()}
-                  </td>
+                            {a.status === 'Confirmed' && !apptStarted(a, now) && (
+                              <div className="small muted">
+                                Can be completed from {fmtTime(a.time)}
+                                {a.date !== todayISO() && ` on ${fmtDate(a.date)}`}
+                              </div>
+                            )}
+                          </>
+                        )
+                      })()}
+                    </td>
+                  )}
                 </tr>
               ))}
             </tbody>

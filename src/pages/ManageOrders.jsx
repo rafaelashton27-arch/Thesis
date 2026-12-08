@@ -16,8 +16,16 @@ export default function ManageOrders() {
   const ask = useConfirm()
   const [filter, setFilter] = useState('All')
   const [viewing, setViewing] = useState(null) // order whose full item list is open
+  const [search, setSearch] = useState('')
 
-  const rows = state.orders.filter((o) => filter === 'All' || o.fulfillment === filter)
+  // matches the order number, the customer's name, or any item in the order
+  const query = search.trim().toLowerCase()
+  const matches = (o) =>
+    !query ||
+    o.id.toLowerCase().includes(query) ||
+    (o.customerName || '').toLowerCase().includes(query) ||
+    o.items.some((i) => i.name.toLowerCase().includes(query))
+  const rows = state.orders.filter((o) => (filter === 'All' || o.fulfillment === filter) && matches(o))
 
   return (
     <>
@@ -29,15 +37,25 @@ export default function ManageOrders() {
             : 'View all orders and their progress. Order status is updated by staff.'
         }
       >
-        <select value={filter} onChange={(e) => setFilter(e.target.value)}>
-          <option value="All">All orders</option>
-          <option value="pickup">Pickup only</option>
-          <option value="delivery">Delivery only</option>
-        </select>
+        <div className="row">
+          <input
+            type="search"
+            className="table-search"
+            aria-label="Search orders"
+            placeholder="Search order, customer or item..."
+            value={search}
+            onChange={(e) => setSearch(e.target.value)}
+          />
+          <select aria-label="Filter by order type" value={filter} onChange={(e) => setFilter(e.target.value)}>
+            <option value="All">All orders</option>
+            <option value="pickup">Pickup only</option>
+            <option value="delivery">Delivery only</option>
+          </select>
+        </div>
       </PageHeader>
 
       {rows.length === 0 ? (
-        <Empty>No orders found.</Empty>
+        <Empty>{query ? `No orders match "${search.trim()}".` : 'No orders found.'}</Empty>
       ) : (
         <div className="card table-wrap">
           <table>
