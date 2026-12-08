@@ -88,6 +88,11 @@ begin
       values (new.customer_id, 'order', 'Order cancelled',
         format('The clinic %s cancelled your order %s. Any reserved items were returned to stock.',
           coalesce(nullif(new.cancelled_by, ''), 'staff'), new.id));
+    elsif new.status = 'Ready for Pickup' then
+      insert into public.notifications (user_id, kind, title, message)
+      values (new.customer_id, 'order', 'Order ready for pickup',
+        format('Your order %s is ready! Pick it up at the clinic. Total: ₱%s (%s).',
+          new.id, to_char(new.total, 'FM999,999,990.00'), coalesce(nullif(new.payment, ''), 'Pay at store')));
     else
       insert into public.notifications (user_id, kind, title, message)
       values (new.customer_id, 'order', 'Order ' || lower(new.status),

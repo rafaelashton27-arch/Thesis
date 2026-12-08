@@ -3,7 +3,11 @@ import { useStore } from '../store'
 import { useConfirm } from '../components/Confirm'
 import { peso, fmtDateTime } from '../utils'
 import { StatusBadge, Empty, PageHeader } from '../components/ui'
+import FormModal from '../components/FormModal'
 import { nextOrderStatuses, formatContact } from '../validation'
+
+// rows stay the same height: only this many items show in the table, the rest open in a pop-up
+const ITEMS_SHOWN = 2
 
 export default function ManageOrders() {
   const { state, dispatch, user } = useStore()
@@ -11,6 +15,7 @@ export default function ManageOrders() {
   const canManage = user.role === 'staff'
   const ask = useConfirm()
   const [filter, setFilter] = useState('All')
+  const [viewing, setViewing] = useState(null) // order whose full item list is open
 
   const rows = state.orders.filter((o) => filter === 'All' || o.fulfillment === filter)
 
@@ -58,16 +63,25 @@ export default function ManageOrders() {
                     {o.customerName}
                     <div className="small muted">{formatContact(o.contact)}</div>
                   </td>
-                  <td>
-                    {o.items.map((i) => (
-                      <div key={i.productId} className="small">
+                  <td className="order-items-cell">
+                    {o.items.slice(0, ITEMS_SHOWN).map((i) => (
+                      <div key={i.productId} className="small one-line" title={`${i.qty} × ${i.name}`}>
                         {i.qty} × {i.name}
                       </div>
                     ))}
+                    {o.items.length > ITEMS_SHOWN && (
+                      <button type="button" className="link-btn small" onClick={() => setViewing(o)}>
+                        +{o.items.length - ITEMS_SHOWN} more item{o.items.length - ITEMS_SHOWN === 1 ? '' : 's'}
+                      </button>
+                    )}
                   </td>
-                  <td>
+                  <td className="order-type-cell">
                     {o.fulfillment === 'delivery' ? 'Delivery' : 'Pickup'}
-                    {o.address && <div className="small muted">{o.address}</div>}
+                    {o.address && (
+                      <div className="small muted two-lines" title={o.address}>
+                        {o.address}
+                      </div>
+                    )}
                   </td>
                   <td>{peso(o.total)}</td>
                   <td>
@@ -104,6 +118,33 @@ export default function ManageOrders() {
             </tbody>
           </table>
         </div>
+      )}
+
+      {viewing && (
+        <FormModal title={`Order ${viewing.id}`} onClose={() => setViewing(null)}>
+          <div className="small muted">
+            {viewing.customerName} · {fmtDateTime(viewing.createdAt)}
+          </div>
+          <ul className="order-items-list">
+            {viewing.items.map((i) => (
+              <li key={i.productId}>
+                <span>
+                  {i.qty} × {i.name}
+                </span>
+                <span>{peso(i.price * i.qty)}</span>
+              </li>
+            ))}
+          </ul>
+          <div className="order-items-total">
+            <strong>Total</strong>
+            <strong>{peso(viewing.total)}</strong>
+          </div>
+          <div className="form-modal-actions">
+            <button className="btn" type="button" onClick={() => setViewing(null)}>
+              Close
+            </button>
+          </div>
+        </FormModal>
       )}
     </>
   )
