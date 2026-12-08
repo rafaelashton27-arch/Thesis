@@ -12,7 +12,8 @@ export default function Booking() {
   const { state, dispatch, user, slotsVersion } = useStore()
   // the admin manages these on the Appointments page
   const services = state.services
-  const vets = state.vets.map((v) => v.name)
+  // resigned veterinarians cannot be booked
+  const vets = state.vets.filter((v) => !v.resigned).map((v) => v.name)
   const timeSlots = state.slots.map((s) => s.time)
   const ask = useConfirm()
   const [form, setForm] = useState(() => ({
@@ -20,7 +21,7 @@ export default function Booking() {
     petType: PET_TYPES[0],
     petTypeOther: '',
     service: state.services[0]?.name || '',
-    vet: state.vets[0]?.name || '',
+    vet: state.vets.find((v) => !v.resigned)?.name || '',
     date: todayISO(),
     time: '',
     notes: '',

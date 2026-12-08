@@ -16,7 +16,8 @@ const KINDS = {
     remove: 'DELETE_VET',
     field: 'vet',
     placeholder: 'e.g. Dr. Cruz',
-    hint: 'Renaming a veterinarian also updates their booked appointments.',
+    hint:
+      'Renaming a veterinarian also updates their booked appointments. Resigned veterinarians cannot be booked, and past appointments keep their name. Delete is only for a veterinarian with no appointments at all.',
   },
   services: {
     title: 'Services',
@@ -95,6 +96,68 @@ export default function ClinicListModal({ kind, onClose, onDone }) {
         a.date >= today &&
         a[cfg.field] === (kind === 'slots' ? item.time : item.name)
     ).length
+
+  // every appointment (any status) that names this vet: a vet with records is resigned, not deleted
+  const records = (item) => state.appointments.filter((a) => a.vet === item.name).length
+  const activeVets = kind === 'vets' ? list.filter((v) => !v.resigned) : []
+
+  // resigning: { id, replacementId } while the replacement picker is open
+  const [resigning, setResigning] = useState(null)
+  const upcomingOf = (item) =>
+    state.appointments.filter((a) => ['Pending', 'Confirmed'].includes(a.status) && a.date >= today && a.vet === item.name)
+  // upcoming appointments the replacement cannot take, because they already have a booking then
+  const clashesWith = (item, replacementName) =>
+    upcomingOf(item).filter((a) =>
+      state.appointments.some(
+        (b) => b.vet === replacementName && b.date === a.date && b.time === a.time && b.status !== 'Cancelled'
+      )
+    ).length
+
+  const startResign = (item) => {
+    const firstOther = activeVets.find((v) => v.id !== item.id)
+    setResigning({ id: item.id, replacementId: firstOther?.id || '' })
+    setEditing(null)
+    setListErr('')
+  }
+
+  const resign = async (item) => {
+    if (busy) return
+    const n = upcoming(item)
+    const replacement = activeVets.find((v) => v.id === resigning.replacementId)
+    if (n > 0 && !replacement) return setListErr('Choose who takes over the upcoming appointments.')
+    const clash = n > 0 ? clashesWith(item, replacement.name) : 0
+    const moving = n - clash
+    const message =
+      n > 0
+        ? `Mark ${item.name} as resigned? ${moving} upcoming appointment${moving === 1 ? '' : 's'} will move to ${replacement.name} and the customers will be notified.` +
+          (clash ? ` ${clash} clash${clash === 1 ? 'es' : ''} with ${replacement.name}'s bookings and will stay for staff to reschedule or cancel.` : '')
+        : `Mark ${item.name} as resigned? Customers will no longer be able to book them.`
+    if (!(await ask({ message, yes: 'Mark as resigned', no: 'Go back' }))) return
+    setBusy(true)
+    const res = await dispatch({ type: 'RESIGN_VET', id: item.id, replacementId: n > 0 ? replacement.id : null })
+    setBusy(false)
+    if (res.error) return setListErr(res.error)
+    setResigning(null)
+    setListErr('')
+    const r = res.result || {}
+    let text = `${item.name} is marked as resigned.`
+    if (r.moved) text += ` ${r.moved} upcoming appointment${r.moved === 1 ? '' : 's'} moved to ${r.replacement}; the customers were notified.`
+    if (r.left)
+      text += ` ${r.left} clashed with ${r.replacement}'s bookings and still need${r.left === 1 ? 's' : ''} staff to reschedule or cancel ${r.left === 1 ? 'it' : 'them'}.`
+    onDone(text)
+  }
+
+  const rehire = async (item) => {
+    if (busy) return
+    if (!(await ask({ message: `Bring ${item.name} back? Customers will be able to book them again.`, yes: 'Bring back', no: 'Go back' })))
+      return
+    setBusy(true)
+    const res = await dispatch({ type: 'REHIRE_VET', id: item.id })
+    setBusy(false)
+    if (res.error) return setListErr(res.error)
+    setListErr('')
+    onDone(`${item.name} can be booked again.`)
+  }
 
   const payload = (f) =>
     kind === 'slots'
@@ -225,7 +288,12 @@ export default function ClinicListModal({ kind, onClose, onDone }) {
     </>
   )
 
-  const sorted = kind === 'slots' ? list.slice().sort((a, b) => a.time.localeCompare(b.time)) : list
+  const sorted =
+    kind === 'slots'
+      ? list.slice().sort((a, b) => a.time.localeCompare(b.time))
+      : kind === 'vets'
+        ? list.slice().sort((a, b) => Number(!!a.resigned) - Number(!!b.resigned)) // active first
+        : list
 
   return (
     <FormModal title={cfg.title} onClose={() => !busy && onClose()}>
@@ -264,6 +332,99 @@ export default function ClinicListModal({ kind, onClose, onDone }) {
               </li>
             )
           }
+          if (kind === 'vets') {
+            const rec = records(item)
+            const othersActive = activeVets.some((v) => v.id !== item.id)
+            const replacementName = activeVets.find((v) => v.id === resigning?.replacementId)?.name
+            const clash = resigning?.id === item.id && n > 0 && replacementName ? clashesWith(item, replacementName) : 0
+            return (
+              <li key={item.id}>
+                <div className="cat-row">
+                  <div>
+                    <strong>{label}</strong>
+                    {item.resigned && <span className="badge bad">Resigned</span>}
+                    <div className="small muted">
+                      {item.resigned
+                        ? n > 0
+                          ? `${n} upcoming appointment${n === 1 ? '' : 's'} to reschedule or cancel`
+                          : 'Cannot be booked'
+                        : `${n} upcoming appointment${n === 1 ? '' : 's'}`}
+                    </div>
+                  </div>
+                  <div className="row">
+                    <button className="btn small" disabled={busy || !item.id} onClick={() => startEdit(item)}>
+                      Edit
+                    </button>
+                    {item.resigned ? (
+                      <button className="btn small" disabled={busy || !item.id} onClick={() => rehire(item)}>
+                        Bring back
+                      </button>
+                    ) : (
+                      <button
+                        className="btn small"
+                        disabled={busy || !item.id || !othersActive}
+                        title={!othersActive ? 'Keep at least one active veterinarian' : undefined}
+                        onClick={() => (resigning?.id === item.id ? setResigning(null) : startResign(item))}
+                      >
+                        Resign
+                      </button>
+                    )}
+                    <button
+                      className="btn small danger"
+                      disabled={busy || !item.id || rec > 0 || (!item.resigned && !othersActive)}
+                      title={
+                        rec > 0
+                          ? 'Has appointment records: mark as resigned instead'
+                          : !item.resigned && !othersActive
+                            ? 'Keep at least one active veterinarian'
+                            : undefined
+                      }
+                      onClick={() => remove(item)}
+                    >
+                      Delete
+                    </button>
+                  </div>
+                </div>
+                {resigning?.id === item.id && (
+                  <div className="resign-panel">
+                    {n > 0 ? (
+                      <label>
+                        Move {n} upcoming appointment{n === 1 ? '' : 's'} to
+                        <select
+                          value={resigning.replacementId}
+                          onChange={(e) => setResigning({ ...resigning, replacementId: e.target.value })}
+                        >
+                          {activeVets
+                            .filter((v) => v.id !== item.id)
+                            .map((v) => (
+                              <option key={v.id} value={v.id}>
+                                {v.name}
+                              </option>
+                            ))}
+                        </select>
+                      </label>
+                    ) : (
+                      <div className="small muted">No upcoming appointments to move.</div>
+                    )}
+                    {clash > 0 && (
+                      <div className="small muted">
+                        {clash} of them clash{clash === 1 ? 'es' : ''} with {replacementName}&apos;s bookings and will stay
+                        listed for staff to reschedule or cancel.
+                      </div>
+                    )}
+                    <div className="row">
+                      <button className="btn small primary" disabled={busy} onClick={() => resign(item)}>
+                        Mark as resigned
+                      </button>
+                      <button className="btn small" disabled={busy} onClick={() => setResigning(null)}>
+                        Cancel
+                      </button>
+                    </div>
+                  </div>
+                )}
+              </li>
+            )
+          }
           return (
             <li key={item.id}>
               <div className="cat-row">
@@ -299,7 +460,10 @@ export default function ClinicListModal({ kind, onClose, onDone }) {
         })}
       </ul>
       <FieldError>{listErr}</FieldError>
-      <div className="small muted">{cfg.hint} Items with upcoming appointments cannot be deleted.</div>
+      <div className="small muted">
+        {cfg.hint}
+        {kind !== 'vets' && ' Items with upcoming appointments cannot be deleted.'}
+      </div>
       <div className="form-modal-actions">
         <button className="btn" type="button" disabled={busy} onClick={onClose}>
           Done

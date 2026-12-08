@@ -522,6 +522,100 @@ begin
   end loop;
 end $$;
 
+-- ---------- RESIGNED VETERINARIANS ---------------------------------------
+-- A vet who leaves is marked resigned instead of deleted: they disappear from booking, and past
+-- appointments keep their name. Their upcoming appointments move to a replacement vet (customers
+-- are notified); any that clash with the replacement's own bookings stay listed for staff to handle.
+alter table public.vets add column if not exists resigned_at timestamptz;
+
+create or replace function public.resign_vet(p_id uuid, p_replacement uuid)
+returns json language plpgsql security definer set search_path = public as $$
+declare
+  v_name text;
+  v_resigned timestamptz;
+  v_new text;
+  v_moved int := 0;
+  v_left int := 0;
+  r record;
+begin
+  perform public.require_admin();
+  select name, resigned_at into v_name, v_resigned from public.vets where id = p_id for update;
+  if v_name is null then raise exception 'That veterinarian no longer exists.'; end if;
+  if v_resigned is not null then raise exception '% is already marked as resigned.', v_name; end if;
+  if not exists (select 1 from public.vets where id <> p_id and resigned_at is null) then
+    raise exception 'Keep at least one active veterinarian.';
+  end if;
+
+  if public.upcoming_bookings(v_name, null, null) > 0 then
+    if p_replacement is null then
+      raise exception 'Choose who takes over the upcoming appointments of %.', v_name;
+    end if;
+    select name into v_new from public.vets where id = p_replacement and id <> p_id and resigned_at is null;
+    if v_new is null then raise exception 'Choose an active veterinarian to take over.'; end if;
+
+    for r in
+      select a.id, a.customer_id, a.service, a.pet_name, a.appt_date, a.appt_time from public.appointments a
+      where a.vet = v_name and a.status in ('Pending', 'Confirmed')
+        and a.appt_date + a.appt_time::time > (now() at time zone 'Asia/Manila')
+      order by a.appt_date, a.appt_time
+      for update
+    loop
+      if exists (select 1 from public.appointments b where b.vet = v_new and b.appt_date = r.appt_date
+                 and b.appt_time = r.appt_time and b.status <> 'Cancelled') then
+        v_left := v_left + 1; -- the replacement is busy then: staff reschedule or cancel it
+      else
+        update public.appointments set vet = v_new where id = r.id;
+        insert into public.notifications (user_id, kind, title, message)
+        values (r.customer_id, 'appointment', 'New veterinarian for your appointment',
+          format('%s is no longer with the clinic. Your %s appointment for %s on %s at %s is now with %s.',
+            v_name, r.service, r.pet_name, to_char(r.appt_date, 'Mon FMDD, YYYY'),
+            to_char(r.appt_time::time, 'FMHH12:MI AM'), v_new));
+        v_moved := v_moved + 1;
+      end if;
+    end loop;
+  end if;
+
+  update public.vets set resigned_at = now() where id = p_id;
+  return json_build_object('moved', v_moved, 'left', v_left, 'replacement', v_new);
+end;
+$$;
+
+-- bring a resigned vet back to the booking list
+create or replace function public.rehire_vet(p_id uuid)
+returns void language plpgsql security definer set search_path = public as $$
+begin
+  perform public.require_admin();
+  update public.vets set resigned_at = null where id = p_id;
+  if not found then raise exception 'That veterinarian no longer exists.'; end if;
+end;
+$$;
+
+-- deleting is only for a vet with no appointment records at all (e.g. added by mistake)
+create or replace function public.delete_vet(p_id uuid)
+returns void language plpgsql security definer set search_path = public as $$
+declare
+  v_name text;
+  v_count int;
+begin
+  perform public.require_admin();
+  select name into v_name from public.vets where id = p_id for update;
+  if v_name is null then raise exception 'That veterinarian no longer exists.'; end if;
+  if not exists (select 1 from public.vets where id <> p_id and resigned_at is null) then
+    raise exception 'Keep at least one active veterinarian.';
+  end if;
+  select count(*) into v_count from public.appointments where vet = v_name;
+  if v_count > 0 then
+    raise exception '% has % appointment record(s). Mark them as resigned instead.', v_name, v_count;
+  end if;
+  delete from public.vets where id = p_id;
+end;
+$$;
+
+revoke all on function public.resign_vet(uuid, uuid) from public, anon;
+revoke all on function public.rehire_vet(uuid) from public, anon;
+grant execute on function public.resign_vet(uuid, uuid) to authenticated;
+grant execute on function public.rehire_vet(uuid) to authenticated;
+
 -- ---------- REAL-TIME ---------------------------------------------------
 do $$
 begin

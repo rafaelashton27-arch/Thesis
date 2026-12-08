@@ -79,7 +79,7 @@ const EMPTY = {
 
 // Actions whose pages show their own error message (no top banner needed).
 const HANDLED_BY_PAGE = new Set(['BOOK', 'PLACE_ORDER', 'SAVE_PRODUCT', 'ADD_USER', 'ADD_CATEGORY', 'RENAME_CATEGORY', 'DELETE_CATEGORY',
-  'SAVE_VET', 'DELETE_VET', 'SAVE_SERVICE', 'DELETE_SERVICE', 'SAVE_SLOT', 'DELETE_SLOT'])
+  'SAVE_VET', 'DELETE_VET', 'RESIGN_VET', 'REHIRE_VET', 'SAVE_SERVICE', 'DELETE_SERVICE', 'SAVE_SLOT', 'DELETE_SLOT'])
 
 const DEACTIVATED = 'Your account has been deactivated. Please contact the clinic.'
 const EMAIL_TAKEN = 'That email is already registered.'
@@ -114,7 +114,7 @@ export function StoreProvider({ children }) {
       supabase.from('profiles').select('*').order('created_at'),
       supabase.from('notifications').select('*').order('created_at', { ascending: false }).limit(30),
       supabase.from('categories').select('name').order('name'),
-      supabase.from('vets').select('id, name').order('name'),
+      supabase.from('vets').select('id, name, resigned_at').order('name'),
       supabase.from('services').select('id, name, price').order('name'),
       supabase.from('time_slots').select('id, slot_time').order('slot_time'),
     ])
@@ -133,7 +133,7 @@ export function StoreProvider({ children }) {
       notifications: (n.data || []).map(mapNotification),
       // fixed list until supabase/updates.sql has been run
       categories: c.data?.length ? c.data.map((x) => x.name) : CATEGORIES,
-      vets: v.data?.length ? v.data : FALLBACK_VETS,
+      vets: v.data?.length ? v.data.map((x) => ({ id: x.id, name: x.name, resigned: !!x.resigned_at })) : FALLBACK_VETS,
       services: s.data?.length ? s.data.map((x) => ({ ...x, price: Number(x.price) })) : FALLBACK_SERVICES,
       slots: t.data?.length ? t.data.map((x) => ({ id: x.id, time: x.slot_time })) : FALLBACK_SLOTS,
     })
@@ -313,6 +313,13 @@ export function StoreProvider({ children }) {
         // veterinarians, services and time slots (admin only; supabase/updates.sql)
         case 'SAVE_VET':
           return rpc('save_vet', { p_id: a.id || null, p_name: a.name })
+        case 'RESIGN_VET': {
+          // returns { moved, left, replacement }: how many upcoming appointments moved, and how many clashed
+          const { data, error: e } = await supabase.rpc('resign_vet', { p_id: a.id, p_replacement: a.replacementId || null })
+          return e ? { error: e.message } : { result: data }
+        }
+        case 'REHIRE_VET':
+          return rpc('rehire_vet', { p_id: a.id })
         case 'DELETE_VET':
           return rpc('delete_vet', { p_id: a.id })
         case 'SAVE_SERVICE':
