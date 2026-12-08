@@ -79,6 +79,7 @@ export default function Shop({ cart, setCart, goToOrders }) {
   }
 
   const subtotal = cart.reduce((n, i) => n + priceOf(i) * i.qty, 0)
+  const itemCount = cart.reduce((n, i) => n + i.qty, 0)
   const fee = checkout.fulfillment === 'delivery' && cart.length ? DELIVERY_FEE : 0
   const total = subtotal + fee
 
@@ -106,9 +107,8 @@ export default function Shop({ cart, setCart, goToOrders }) {
       })
     }
 
-    const items = cart.reduce((n, i) => n + i.qty, 0)
     const ok = await ask({
-      message: `Place this order for ${peso(total)} (${items} item${items === 1 ? '' : 's'}, ${
+      message: `Place this order for ${peso(total)} (${itemCount} item${itemCount === 1 ? '' : 's'}, ${
         checkout.fulfillment === 'delivery' ? 'delivery' : 'store pickup'
       })?`,
       yes: 'Place order',
@@ -180,33 +180,43 @@ export default function Shop({ cart, setCart, goToOrders }) {
         </div>
 
         <aside className="card cart">
-          <h2>Your cart</h2>
-          {cart.length === 0 ? (
-            <p className="empty">Cart is empty.</p>
-          ) : (
-            <div className="list">
-              {cart.map((i) => (
-                <div className="list-item" key={i.productId}>
-                  <div>
-                    <div>{i.name}</div>
-                    <div className="small muted">{peso(priceOf(i))} each</div>
+          <div className="cart-head">
+            <h2>Your cart</h2>
+            {cart.length > 0 && (
+              <span className="muted small">
+                {itemCount} item{itemCount === 1 ? '' : 's'}
+              </span>
+            )}
+          </div>
+          {/* only this part scrolls; the cart itself keeps the same size */}
+          <div className="cart-items">
+            {cart.length === 0 ? (
+              <p className="empty">Cart is empty.</p>
+            ) : (
+              <div className="list">
+                {cart.map((i) => (
+                  <div className="list-item" key={i.productId}>
+                    <div>
+                      <div>{i.name}</div>
+                      <div className="small muted">{peso(priceOf(i))} each</div>
+                    </div>
+                    <div className="qty">
+                      <button onClick={() => change(i.productId, -1)}>−</button>
+                      <span>{i.qty}</span>
+                      <button
+                        onClick={() => change(i.productId, 1)}
+                        disabled={i.qty >= (state.products.find((p) => p.id === i.productId)?.stock ?? 0)}
+                      >
+                        +
+                      </button>
+                    </div>
                   </div>
-                  <div className="qty">
-                    <button onClick={() => change(i.productId, -1)}>−</button>
-                    <span>{i.qty}</span>
-                    <button
-                      onClick={() => change(i.productId, 1)}
-                      disabled={i.qty >= (state.products.find((p) => p.id === i.productId)?.stock ?? 0)}
-                    >
-                      +
-                    </button>
-                  </div>
-                </div>
-              ))}
-            </div>
-          )}
+                ))}
+              </div>
+            )}
+          </div>
 
-          <div className="form">
+          <div className="form cart-checkout">
             <div className="label-text">Receive your order by</div>
             <div className="segmented">
               <button
