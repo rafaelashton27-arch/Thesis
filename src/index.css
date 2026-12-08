@@ -16,6 +16,12 @@
   --info: #1d5fa8;
   --info-bg: #e3eefb;
   --radius: 12px;
+  --line-strong: #c9d6d3; /* hover border for inputs and buttons */
+  --row-hover: #f5faf9;
+  --head-bg: #f6faf9;
+  --ring: 0 0 0 3px rgba(15, 143, 126, 0.25); /* keyboard focus */
+  --shadow-xs: 0 1px 2px rgba(16, 40, 36, 0.06);
+  --shadow-sm: 0 1px 3px rgba(16, 40, 36, 0.06), 0 1px 2px rgba(16, 40, 36, 0.04);
 }
 
 * { box-sizing: border-box; }
@@ -57,7 +63,7 @@ h2 { font-size: 1.05rem; margin: 0 0 12px; }
 .sidebar button.active { background: var(--primary); color: #fff; }
 .sidebar .reset { margin-top: auto; color: var(--muted); font-size: 0.8rem; }
 .sidebar .count { background: #fff; color: var(--primary-dark); border-radius: 10px; padding: 0 8px; font-weight: 600; }
-.content { flex: 1; padding: 24px; max-width: 1200px; min-width: 0; }
+.content { flex: 1; padding: 24px 32px; width: 100%; max-width: 1600px; margin: 0 auto; min-width: 0; }
 .page-header { display: flex; justify-content: space-between; align-items: flex-start; gap: 16px; margin-bottom: 18px; flex-wrap: wrap; }
 .page-header p { margin: 4px 0 0; }
 
@@ -84,7 +90,7 @@ h2 { font-size: 1.05rem; margin: 0 0 12px; }
 .card-foot { display: flex; justify-content: space-between; align-items: center; margin-top: 10px; padding-top: 10px; border-top: 1px solid var(--line); }
 .grid { display: grid; gap: 16px; align-items: start; }
 .grid.two { grid-template-columns: repeat(auto-fit, minmax(340px, 1fr)); }
-.grid.shop { grid-template-columns: minmax(0, 1fr) 340px; }
+.grid.shop { grid-template-columns: minmax(0, 1fr) 360px; }
 .stack > * { margin-bottom: 12px; }
 .stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 12px; margin-bottom: 16px; }
 .stat { background: var(--card); border: 1px solid var(--line); border-radius: var(--radius); padding: 16px; }
@@ -145,7 +151,12 @@ td select { width: auto; padding: 6px 8px; }
 .product-name { font-weight: 600; }
 .product-row { display: flex; justify-content: space-between; align-items: center; margin-top: 4px; }
 .product .btn { margin-top: 8px; }
-.cart { position: sticky; top: 76px; }
+/* the cart stays in view; when it is taller than the screen it scrolls inside itself
+   instead of sliding away with the product list */
+.cart {
+  position: sticky; top: calc(var(--topbar-h) + 16px);
+  max-height: calc(100vh - var(--topbar-h) - 32px); overflow-y: auto; overscroll-behavior: contain;
+}
 .qty { display: inline-flex; align-items: center; gap: 6px; }
 .qty button { min-width: 28px; height: 28px; border-radius: 6px; border: 1px solid var(--line); background: #fff; cursor: pointer; padding: 0 6px; }
 .segmented { display: flex; border: 1px solid var(--line); border-radius: 8px; overflow: hidden; }
@@ -172,7 +183,7 @@ tr:last-child td { border-bottom: 0; }
 
 @media (max-width: 900px) {
   .grid.shop { grid-template-columns: 1fr; }
-  .cart { position: static; }
+  .cart { position: static; max-height: none; overflow: visible; }
   .body { flex-direction: column; }
   .sidebar { width: 100%; flex-direction: row; overflow-x: auto; border-right: 0; border-bottom: 1px solid var(--line); height: auto; align-self: stretch; z-index: 4; }
   .sidebar .reset { margin-top: 0; }
@@ -246,3 +257,54 @@ td select { min-width: 160px; }
 
 /* deactivated accounts in the users table */
 tr.inactive td { color: var(--muted); }
+
+/* ===== refreshed controls: buttons, dropdowns, tables ===== */
+
+/* buttons */
+.btn {
+  display: inline-flex; align-items: center; justify-content: center; gap: 6px;
+  min-height: 38px; color: var(--text); white-space: nowrap; box-shadow: var(--shadow-xs);
+  transition: background-color 0.15s, border-color 0.15s, box-shadow 0.15s, color 0.15s;
+}
+.btn:hover:not(:disabled) { border-color: var(--line-strong); }
+.btn:active:not(:disabled) { transform: translateY(1px); }
+.btn:focus-visible { outline: none; box-shadow: var(--ring); }
+.btn.primary { color: #fff; }
+.btn.primary:hover:not(:disabled) { border-color: var(--primary-dark); }
+.btn.danger:hover:not(:disabled) { background: var(--bad-bg); border-color: var(--bad); }
+.btn.small { min-height: 32px; padding: 5px 12px; border-radius: 7px; }
+
+/* small +/- buttons (cart and stock adjust) */
+.qty button {
+  min-width: 34px; height: 32px; border-radius: 7px; font: inherit; font-size: 0.85rem; font-weight: 600;
+  color: var(--text); transition: background-color 0.15s, border-color 0.15s;
+}
+.qty button:hover:not(:disabled) { background: var(--bg); border-color: var(--line-strong); }
+.qty button:focus-visible { outline: none; box-shadow: var(--ring); }
+.qty button:disabled { opacity: 0.45; cursor: not-allowed; }
+.qty > span { min-width: 20px; text-align: center; font-weight: 600; }
+
+/* text fields and dropdowns */
+input, select, textarea { transition: border-color 0.15s, box-shadow 0.15s; }
+input:hover:not(:disabled), select:hover:not(:disabled), textarea:hover:not(:disabled) { border-color: var(--line-strong); }
+input:focus, select:focus, textarea:focus { outline: none; border-color: var(--primary); box-shadow: var(--ring); }
+select {
+  appearance: none; -webkit-appearance: none; cursor: pointer; padding-right: 34px;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 24 24' fill='none' stroke='%236b7c7a' stroke-width='2.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
+  background-repeat: no-repeat; background-position: right 10px center; background-size: 16px;
+}
+select:disabled { background-color: var(--bg); color: var(--muted); cursor: not-allowed; opacity: 1; }
+
+/* action dropdowns inside tables (status and role changes) */
+td select { min-height: 34px; padding: 6px 32px 6px 12px; font-size: 0.88rem; font-weight: 600; box-shadow: var(--shadow-xs); }
+
+/* tables */
+.card.table-wrap { box-shadow: var(--shadow-sm); }
+th { background: var(--head-bg); font-size: 0.72rem; font-weight: 700; letter-spacing: 0.06em; padding-top: 12px; padding-bottom: 12px; }
+td { font-size: 0.9rem; }
+th:first-child, td:first-child { padding-left: 20px; }
+th:last-child, td:last-child { padding-right: 20px; }
+tbody tr { transition: background-color 0.12s; }
+tbody tr:hover td { background: var(--row-hover); }
+tbody tr:has(td.empty):hover td { background: transparent; }
+td .small.muted { margin-top: 2px; }

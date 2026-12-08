@@ -77,9 +77,9 @@ export default function App() {
   // which page a notification opens, per role
   const openNotification = (kind) => {
     const pages =
-      user.role === 'admin'
-        ? { appointment: 'appointments', order: 'orders', stock: 'stock' }
-        : { appointment: 'book', order: 'myorders' }
+      user.role === 'customer'
+        ? { appointment: 'book', order: 'myorders' }
+        : { appointment: 'appointments', order: 'orders', stock: 'stock' }
     if (pages[kind]) setPage(pages[kind])
   }
 
@@ -111,7 +111,7 @@ export default function App() {
       <header className="topbar">
         <div className="brand">🐾 VetCare</div>
         <div className="topbar-right">
-          {user.role !== 'staff' && <Notifications goTo={openNotification} />}
+          <Notifications goTo={openNotification} />
           <span className="user">
             {user.name} <span className={`role role-${user.role}`}>{user.role}</span>
           </span>

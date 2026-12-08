@@ -103,15 +103,23 @@ create trigger notify_order after insert or update of status on public.orders
   for each row execute function public.notify_order();
 
 -- ---------- LOW STOCK -------------------------------------------------
+-- Admins and staff both track stock, so both get these (active accounts only).
+create or replace function public.notify_stock_team(p_title text, p_message text)
+returns void language sql security definer set search_path = public as $$
+  insert into public.notifications (user_id, kind, title, message)
+  select id, 'stock', p_title, p_message from public.profiles where role in ('admin', 'staff') and active
+$$;
+revoke all on function public.notify_stock_team(text, text) from public, anon, authenticated;
+
 -- Notifies only at the moment a product becomes low or runs out, not on every sale after that.
 create or replace function public.notify_stock()
 returns trigger language plpgsql security definer set search_path = public as $$
 begin
   if new.stock = 0 and (tg_op = 'INSERT' or old.stock > 0) then
-    perform public.notify_admins('stock', 'Out of stock', format('%s is out of stock.', new.name));
+    perform public.notify_stock_team('Out of stock', format('%s is out of stock.', new.name));
   elsif new.stock > 0 and new.stock <= new.reorder_level
         and (tg_op = 'INSERT' or old.stock > old.reorder_level) then
-    perform public.notify_admins('stock', 'Low stock',
+    perform public.notify_stock_team('Low stock',
       format('%s has only %s left (reorder at %s).', new.name, new.stock, new.reorder_level));
   end if;
   return null;

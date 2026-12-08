@@ -56,7 +56,8 @@ export default function Notifications({ goTo }) {
   // the built notices replace the database's cancellation messages, so nothing shows twice
   const list = [...cancels, ...state.notifications.filter((n) => !(cancels.length && n.title.endsWith(' cancelled')))]
   const unread = list.filter((n) => !n.read).length
-  const low = user.role === 'admin' ? state.products.filter((p) => stockStatus(p) !== 'in') : []
+  // admins and staff both track stock
+  const low = user.role !== 'customer' ? state.products.filter((p) => stockStatus(p) !== 'in') : []
 
   // close when clicking elsewhere or pressing Esc
   useEffect(() => {
