@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { useStore } from '../store'
 import { useConfirm } from '../components/Confirm'
 import Modal from '../components/Modal'
+import FormModal from '../components/FormModal'
 import { PageHeader, FieldError } from '../components/ui'
 import { LIMITS, clean, isValid, nameError, emailError, newPasswordError } from '../validation'
 
@@ -66,19 +67,12 @@ export default function Users() {
         </button>
       </PageHeader>
 
-      {msg && (
-        <Modal type={msg.type} onClose={() => setMsg(null)}>
-          {msg.text}
-        </Modal>
-      )}
-
       {form && (
-        <form className="card form" onSubmit={addUser} noValidate style={{ marginBottom: 16 }}>
-          <h2>New user</h2>
-          <div className="row">
+        <FormModal title="Add user" onClose={() => !busy && openForm(null)}>
+          <form className="form" onSubmit={addUser} noValidate>
             <label>
               Full name
-              <input value={form.name} maxLength={LIMITS.nameMax} onChange={(e) => set('name', e.target.value)} />
+              <input autoFocus maxLength={LIMITS.nameMax} value={form.name} onChange={(e) => set('name', e.target.value)} />
               <FieldError>{errors.name}</FieldError>
             </label>
             <label>
@@ -94,8 +88,6 @@ export default function Users() {
                 <option value="admin">Admin</option>
               </select>
             </label>
-          </div>
-          <div className="row">
             <label>
               Temporary password
               <input type="password" autoComplete="new-password" value={form.password} onChange={(e) => set('password', e.target.value)} />
@@ -106,16 +98,23 @@ export default function Users() {
               <input type="password" autoComplete="new-password" value={form.confirm} onChange={(e) => set('confirm', e.target.value)} />
               <FieldError>{errors.confirm}</FieldError>
             </label>
-          </div>
-          <div className="row">
-            <button className="btn primary" type="submit" disabled={busy}>
-              {busy ? 'Creating...' : 'Create account'}
-            </button>
-            <button className="btn" type="button" onClick={() => openForm(null)}>
-              Cancel
-            </button>
-          </div>
-        </form>
+            <div className="form-modal-actions">
+              <button className="btn" type="button" disabled={busy} onClick={() => openForm(null)}>
+                Cancel
+              </button>
+              <button className="btn primary" type="submit" disabled={busy}>
+                {busy ? 'Creating...' : 'Create account'}
+              </button>
+            </div>
+          </form>
+        </FormModal>
+      )}
+
+      {/* after the form, so the result pops up on top of it */}
+      {msg && (
+        <Modal type={msg.type} onClose={() => setMsg(null)}>
+          {msg.text}
+        </Modal>
       )}
 
       <div className="card table-wrap">
