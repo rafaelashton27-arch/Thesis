@@ -83,6 +83,59 @@ drop trigger if exists check_category on public.categories;
 create trigger check_category before insert on public.categories
   for each row execute function public.check_category();
 
+-- Admins can rename a category (its products move with it) or delete an unused one.
+create or replace function public.rename_category(p_old text, p_new text)
+returns text language plpgsql security definer set search_path = public as $$
+declare
+  v_new text := trim(regexp_replace(coalesce(p_new, ''), '\s+', ' ', 'g'));
+  v_old text;
+begin
+  if public.app_role() is distinct from 'admin' then
+    raise exception 'Only admins can rename categories.';
+  end if;
+  select name into v_old from public.categories where name = p_old for update;
+  if v_old is null then
+    raise exception 'That category no longer exists.';
+  end if;
+  if char_length(v_new) not between 2 and 30 or v_new !~ '^[[:alpha:]][[:alpha:][:digit:] &''-]*$' then
+    raise exception 'Category name must be 2 to 30 letters, numbers, spaces, & or -.';
+  end if;
+  if exists (select 1 from public.categories c where lower(c.name) = lower(v_new) and c.name <> v_old) then
+    raise exception 'That category already exists.';
+  end if;
+  if v_new = v_old then
+    return v_new;
+  end if;
+  update public.categories set name = v_new where name = v_old;
+  update public.products set category = v_new where category = v_old;
+  return v_new;
+end;
+$$;
+
+create or replace function public.delete_category(p_name text)
+returns void language plpgsql security definer set search_path = public as $$
+declare
+  v_count int;
+begin
+  if public.app_role() is distinct from 'admin' then
+    raise exception 'Only admins can delete categories.';
+  end if;
+  select count(*) into v_count from public.products where category = p_name;
+  if v_count > 0 then
+    raise exception 'This category still has % product(s). Move them to another category first.', v_count;
+  end if;
+  delete from public.categories where name = p_name;
+  if not found then
+    raise exception 'That category no longer exists.';
+  end if;
+end;
+$$;
+
+revoke all on function public.rename_category(text, text) from public, anon;
+revoke all on function public.delete_category(text) from public, anon;
+grant execute on function public.rename_category(text, text) to authenticated;
+grant execute on function public.delete_category(text) to authenticated;
+
 -- ---------- STATUS CHANGES ---------------------------------------------
 -- Change an order's status. Cancelling puts the items back into stock and records who cancelled.
 -- Only staff manage orders (admin can view them only); a customer can only cancel their own Pending order.

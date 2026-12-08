@@ -20,8 +20,10 @@ export default function Stock() {
   const [category, setCategory] = useState('All')
   const [errors, setErrors] = useState({})
   const [busy, setBusy] = useState(false)
-  const [newCategory, setNewCategory] = useState(null) // null = category form closed
+  const [newCategory, setNewCategory] = useState(null) // null = categories pop-up closed
   const [categoryErr, setCategoryErr] = useState('')
+  const [renaming, setRenaming] = useState(null) // null | { from, value }
+  const [renameErr, setRenameErr] = useState('')
   const [msg, setMsg] = useState(null)
 
   // open (or close, with null) the form without old error messages
@@ -84,6 +86,47 @@ export default function Stock() {
   const openCategoryForm = (value) => {
     setNewCategory(value)
     setCategoryErr('')
+    setRenaming(null)
+    setRenameErr('')
+  }
+
+  const productCount = (name) => state.products.filter((p) => p.category === name).length
+
+  const startRename = (name) => {
+    setRenaming({ from: name, value: name })
+    setRenameErr('')
+  }
+
+  const renameCategory = async (e) => {
+    e.preventDefault()
+    if (busy || !renaming) return
+    const { from } = renaming
+    const to = clean(renaming.value)
+    if (to === from) return setRenaming(null)
+    const found = categoryError(to, categories.filter((c) => c !== from))
+    setRenameErr(found)
+    if (found) return
+    const n = productCount(from)
+    const moved = n ? ` Its ${n} product${n === 1 ? '' : 's'} will move with it.` : ''
+    if (!(await ask({ message: `Rename "${from}" to "${to}"?${moved}`, yes: 'Rename', no: 'Keep editing' }))) return
+    setBusy(true)
+    const res = await dispatch({ type: 'RENAME_CATEGORY', from, to })
+    setBusy(false)
+    if (res.error) return setRenameErr(res.error)
+    setRenaming(null)
+    if (category === from) setCategory(to)
+    setMsg({ type: 'ok', text: `Category "${from}" renamed to "${to}".` })
+  }
+
+  const deleteCategory = async (name) => {
+    if (busy) return
+    if (!(await ask({ message: `Delete the category "${name}"? This cannot be undone.`, yes: 'Delete', no: 'Keep it' }))) return
+    setBusy(true)
+    const res = await dispatch({ type: 'DELETE_CATEGORY', name })
+    setBusy(false)
+    if (res.error) return setCategoryErr(res.error)
+    if (category === name) setCategory('All')
+    setMsg({ type: 'ok', text: `Category "${name}" deleted.` })
   }
 
   const addCategory = async (e) => {
@@ -121,7 +164,7 @@ export default function Stock() {
           {isAdmin && (
             <>
               <button className="btn" onClick={() => openCategoryForm('')}>
-                + Add category
+                Categories
               </button>
               <button className="btn primary" onClick={() => openForm({ ...EMPTY, category: categories[0] || '' })}>
                 + Add product
@@ -185,32 +228,92 @@ export default function Stock() {
       )}
 
       {newCategory !== null && (
-        <FormModal title="Add category" onClose={() => !busy && openCategoryForm(null)}>
+        <FormModal title="Categories" onClose={() => !busy && openCategoryForm(null)}>
           <form className="form" onSubmit={addCategory} noValidate>
             <label>
-              Category name
-              <input
-                autoFocus
-                placeholder="e.g. Toys"
-                value={newCategory}
-                maxLength={LIMITS.categoryMax}
-                onChange={(e) => {
-                  setNewCategory(e.target.value)
-                  setCategoryErr('')
-                }}
-              />
+              New category
+              <div className="cat-add">
+                <input
+                  autoFocus
+                  placeholder="e.g. Toys"
+                  value={newCategory}
+                  maxLength={LIMITS.categoryMax}
+                  onChange={(e) => {
+                    setNewCategory(e.target.value)
+                    setCategoryErr('')
+                  }}
+                />
+                <button className="btn primary" type="submit" disabled={busy}>
+                  Add
+                </button>
+              </div>
               <FieldError>{categoryErr}</FieldError>
             </label>
-            <div className="small muted">Current: {categories.join(', ')}</div>
-            <div className="form-modal-actions">
-              <button className="btn" type="button" disabled={busy} onClick={() => openCategoryForm(null)}>
-                Cancel
-              </button>
-              <button className="btn primary" type="submit" disabled={busy}>
-                {busy ? 'Adding...' : 'Add category'}
-              </button>
-            </div>
           </form>
+
+          <ul className="cat-list">
+            {categories.map((c) => {
+              const n = productCount(c)
+              if (renaming?.from === c) {
+                return (
+                  <li key={c}>
+                    <form className="cat-edit" onSubmit={renameCategory} noValidate>
+                      <input
+                        autoFocus
+                        aria-label={`New name for ${c}`}
+                        value={renaming.value}
+                        maxLength={LIMITS.categoryMax}
+                        onChange={(e) => {
+                          setRenaming({ from: c, value: e.target.value })
+                          setRenameErr('')
+                        }}
+                      />
+                      <div className="row">
+                        <button className="btn small primary" type="submit" disabled={busy}>
+                          Save
+                        </button>
+                        <button className="btn small" type="button" disabled={busy} onClick={() => setRenaming(null)}>
+                          Cancel
+                        </button>
+                      </div>
+                    </form>
+                    <FieldError>{renameErr}</FieldError>
+                  </li>
+                )
+              }
+              return (
+                <li key={c}>
+                  <div className="cat-row">
+                    <div>
+                      <strong>{c}</strong>
+                      <div className="small muted">
+                        {n} product{n === 1 ? '' : 's'}
+                      </div>
+                    </div>
+                    <div className="row">
+                      <button className="btn small" disabled={busy} onClick={() => startRename(c)}>
+                        Edit
+                      </button>
+                      <button
+                        className="btn small danger"
+                        disabled={busy || n > 0}
+                        title={n > 0 ? 'Move or delete its products first' : undefined}
+                        onClick={() => deleteCategory(c)}
+                      >
+                        Delete
+                      </button>
+                    </div>
+                  </div>
+                </li>
+              )
+            })}
+          </ul>
+          <div className="small muted">A category can be deleted once no product uses it.</div>
+          <div className="form-modal-actions">
+            <button className="btn" type="button" disabled={busy} onClick={() => openCategoryForm(null)}>
+              Done
+            </button>
+          </div>
         </FormModal>
       )}
 
