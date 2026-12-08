@@ -5,6 +5,17 @@
 -- Existing rows are not re-checked; rules apply to new changes.
 -- =====================================================================
 
+-- Stop early, with a clear message, if supabase/updates.sql has not been run yet.
+do $$
+begin
+  if not exists (
+    select 1 from information_schema.columns
+    where table_schema = 'public' and table_name = 'profiles' and column_name = 'active'
+  ) then
+    raise exception 'Run supabase/updates.sql first, then run this file again.';
+  end if;
+end $$;
+
 -- ---------- PROFILES --------------------------------------------------
 -- Tidy the name on sign-up (never blocks account creation).
 create or replace function public.tidy_profile()
@@ -237,3 +248,6 @@ $$;
 drop trigger if exists check_product_delete on public.products;
 create trigger check_product_delete before delete on public.products
   for each row execute function public.check_product_delete();
+
+-- make Supabase's API see the changes right away
+notify pgrst, 'reload schema';
