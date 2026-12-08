@@ -1,0 +1,108 @@
+-- =====================================================================
+-- VetCare: notifications for admins and customers.
+-- Run AFTER schema.sql in Supabase > SQL Editor. Safe to run again.
+-- =====================================================================
+
+create table if not exists public.notifications (
+  id bigint generated always as identity primary key,
+  user_id uuid not null references public.profiles(id) on delete cascade,
+  kind text not null check (kind in ('appointment', 'order', 'stock')),
+  title text not null,
+  message text not null,
+  read boolean not null default false,
+  created_at timestamptz not null default now()
+);
+create index if not exists notifications_user_idx on public.notifications (user_id, created_at desc);
+
+-- Users see only their own, and may only mark them as read. Only the triggers below create them.
+alter table public.notifications enable row level security;
+revoke all on public.notifications from anon, authenticated;
+grant select, update (read) on public.notifications to authenticated;
+
+drop policy if exists "notifications: read own" on public.notifications;
+create policy "notifications: read own" on public.notifications
+  for select to authenticated using (user_id = auth.uid());
+
+drop policy if exists "notifications: mark own" on public.notifications;
+create policy "notifications: mark own" on public.notifications
+  for update to authenticated using (user_id = auth.uid()) with check (user_id = auth.uid());
+
+create or replace function public.notify_admins(p_kind text, p_title text, p_message text)
+returns void language sql security definer set search_path = public as $$
+  insert into public.notifications (user_id, kind, title, message)
+  select id, p_kind, p_title, p_message from public.profiles where role = 'admin'
+$$;
+revoke all on function public.notify_admins(text, text, text) from public, anon, authenticated;
+
+-- ---------- APPOINTMENTS ----------------------------------------------
+create or replace function public.notify_appointment()
+returns trigger language plpgsql security definer set search_path = public as $$
+declare
+  v_when text := to_char(new.appt_date, 'Mon FMDD, YYYY') || ' at ' || to_char(new.appt_time::time, 'FMHH12:MI AM');
+begin
+  if tg_op = 'INSERT' then
+    perform public.notify_admins('appointment', 'New appointment',
+      format('%s booked %s for %s on %s.', new.customer_name, new.service, new.pet_name, v_when));
+  elsif new.status <> old.status and new.customer_id is distinct from auth.uid() then
+    insert into public.notifications (user_id, kind, title, message)
+    values (new.customer_id, 'appointment', 'Appointment ' || lower(new.status),
+      format('Your %s appointment for %s on %s is now %s.', new.service, new.pet_name, v_when, new.status));
+  end if;
+  return null;
+end;
+$$;
+
+drop trigger if exists notify_appointment on public.appointments;
+create trigger notify_appointment after insert or update of status on public.appointments
+  for each row execute function public.notify_appointment();
+
+-- ---------- ORDERS ----------------------------------------------------
+create or replace function public.notify_order()
+returns trigger language plpgsql security definer set search_path = public as $$
+begin
+  if tg_op = 'INSERT' then
+    perform public.notify_admins('order', 'New order',
+      format('%s placed order %s for %s.', new.customer_name, new.id, new.fulfillment));
+  elsif new.status <> old.status and new.customer_id is distinct from auth.uid() then
+    insert into public.notifications (user_id, kind, title, message)
+    values (new.customer_id, 'order', 'Order ' || lower(new.status),
+      format('Your order %s is now %s.', new.id, new.status));
+  end if;
+  return null;
+end;
+$$;
+
+drop trigger if exists notify_order on public.orders;
+create trigger notify_order after insert or update of status on public.orders
+  for each row execute function public.notify_order();
+
+-- ---------- LOW STOCK -------------------------------------------------
+-- Notifies only at the moment a product becomes low or runs out, not on every sale after that.
+create or replace function public.notify_stock()
+returns trigger language plpgsql security definer set search_path = public as $$
+begin
+  if new.stock = 0 and (tg_op = 'INSERT' or old.stock > 0) then
+    perform public.notify_admins('stock', 'Out of stock', format('%s is out of stock.', new.name));
+  elsif new.stock > 0 and new.stock <= new.reorder_level
+        and (tg_op = 'INSERT' or old.stock > old.reorder_level) then
+    perform public.notify_admins('stock', 'Low stock',
+      format('%s has only %s left (reorder at %s).', new.name, new.stock, new.reorder_level));
+  end if;
+  return null;
+end;
+$$;
+
+drop trigger if exists notify_stock on public.products;
+create trigger notify_stock after insert or update of stock, reorder_level on public.products
+  for each row execute function public.notify_stock();
+
+-- ---------- REAL-TIME ---------------------------------------------------
+do $$
+begin
+  if not exists (
+    select 1 from pg_publication_tables
+    where pubname = 'supabase_realtime' and schemaname = 'public' and tablename = 'notifications'
+  ) then
+    alter publication supabase_realtime add table public.notifications;
+  end if;
+end $$;
