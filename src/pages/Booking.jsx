@@ -7,7 +7,7 @@ import { StatusBadge, Empty, PageHeader, FieldError } from '../components/ui'
 import Modal from '../components/Modal'
 import RescheduleModal from '../components/Reschedule'
 import { supabase } from '../supabaseClient'
-import { LIMITS, clean, isValid, bookingErrors, slotPassed, canCustomerCancel, cancelDeadline } from '../validation'
+import { LIMITS, clean, isValid, bookingErrors, slotPassed, canCustomerCancel, cancelDeadline, apptStarted } from '../validation'
 
 export default function Booking() {
   const { state, dispatch, user, slotsVersion } = useStore()
@@ -131,7 +131,7 @@ export default function Booking() {
     <>
       <PageHeader
         title="Book a Vet Appointment"
-        subtitle={`Pick a service, a veterinarian and an open time slot. You can reschedule or cancel up to ${CANCEL_HOURS_BEFORE} hours before your appointment.`}
+        subtitle={`Pick a service, a veterinarian and an open time slot. You can cancel up to ${CANCEL_HOURS_BEFORE} hours before your appointment, or ask the clinic to reschedule it.`}
       />
 
       <div className="grid two">
@@ -253,6 +253,7 @@ export default function Booking() {
         {moving && (
           <RescheduleModal
             appt={moving}
+            request
             onClose={() => setMoving(null)}
             onDone={(text) => {
               setMoving(null)
@@ -281,7 +282,11 @@ export default function Booking() {
             <Empty>No appointments match "{apptSearch.trim()}".</Empty>
           ) : (
             <div className="list">
-              {shownAppts.map((a) => (
+              {shownAppts.map((a) => {
+                // newest reschedule request for this appointment, if any
+                const req = state.requests.find((r) => r.appointmentId === a.id)
+                const open = (a.status === 'Pending' || a.status === 'Confirmed') && !apptStarted(a)
+                return (
                 <div className="list-item" key={a.id}>
                   <div>
                     <strong>
@@ -293,6 +298,16 @@ export default function Booking() {
                     <div className="small muted">
                       {fmtDate(a.date)} at {fmtTime(a.time)} · #{a.id}
                     </div>
+                    {open && req?.status === 'Pending' && (
+                      <div className="request-note">
+                        Reschedule requested: {fmtDate(req.date)} at {fmtTime(req.time)} with {req.vet}. Waiting for the clinic.
+                      </div>
+                    )}
+                    {open && req?.status === 'Declined' && (
+                      <div className="request-note declined">
+                        Your last reschedule request was declined.{req.staffNote && ` Note: ${req.staffNote}`}
+                      </div>
+                    )}
                   </div>
                   <div className="right">
                     <StatusBadge status={a.status} />
@@ -302,16 +317,30 @@ export default function Booking() {
                     {(a.status === 'Pending' || a.status === 'Confirmed') && !canCustomerCancel(a) && (
                       <div
                         className="small muted"
-                        title={`Rescheduling and cancelling close ${CANCEL_HOURS_BEFORE} hours before the schedule`}
+                        title={`Cancelling closes ${CANCEL_HOURS_BEFORE} hours before the schedule`}
                       >
-                        Changes closed
+                        Cancellation closed
                       </div>
                     )}
-                    {canCustomerCancel(a) && (
-                      <button className="btn small" onClick={() => setMoving(a)}>
-                        Reschedule
-                      </button>
-                    )}
+                    {open &&
+                      (req?.status === 'Pending' ? (
+                        <button
+                          className="btn small"
+                          onClick={async () =>
+                            (await ask({
+                              message: `Withdraw your request to move the appointment for ${a.petName}? It stays on ${fmtDate(a.date)} at ${fmtTime(a.time)}.`,
+                              yes: 'Withdraw request',
+                              no: 'Keep it',
+                            })) && dispatch({ type: 'WITHDRAW_RESCHEDULE', id: req.id })
+                          }
+                        >
+                          Withdraw request
+                        </button>
+                      ) : (
+                        <button className="btn small" onClick={() => setMoving(a)}>
+                          Request reschedule
+                        </button>
+                      ))}
                     {canCustomerCancel(a) && (
                       <button
                         className="btn small danger"
@@ -328,7 +357,8 @@ export default function Booking() {
                     )}
                   </div>
                 </div>
-              ))}
+                )
+              })}
             </div>
           )}
         </div>
