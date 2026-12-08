@@ -25,10 +25,10 @@ create table if not exists public.notifications (
 );
 create index if not exists notifications_user_idx on public.notifications (user_id, created_at desc);
 
--- Users see only their own, and may only mark them as read. Only the triggers below create them.
+-- Users see only their own, and may only mark them as read or remove them. Only the triggers below create them.
 alter table public.notifications enable row level security;
 revoke all on public.notifications from anon, authenticated;
-grant select, update (read) on public.notifications to authenticated;
+grant select, delete, update (read) on public.notifications to authenticated;
 
 drop policy if exists "notifications: read own" on public.notifications;
 create policy "notifications: read own" on public.notifications
@@ -37,6 +37,10 @@ create policy "notifications: read own" on public.notifications
 drop policy if exists "notifications: mark own" on public.notifications;
 create policy "notifications: mark own" on public.notifications
   for update to authenticated using (user_id = auth.uid()) with check (user_id = auth.uid());
+
+drop policy if exists "notifications: remove own" on public.notifications;
+create policy "notifications: remove own" on public.notifications
+  for delete to authenticated using (user_id = auth.uid());
 
 create or replace function public.notify_admins(p_kind text, p_title text, p_message text)
 returns void language sql security definer set search_path = public as $$
