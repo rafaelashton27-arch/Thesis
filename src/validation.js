@@ -182,9 +182,18 @@ export const APPT_NEXT = {
   Cancelled: [],
 }
 
-export const nextApptStatuses = (a) =>
+// each booking slot is one hour (see SLOTS in data/seed.js)
+export const SLOT_MINUTES = 60
+const apptStart = (a) => new Date(`${a.date}T${a.time}:00`)
+// completion is allowed only once the appointment's time has started
+export const apptStarted = (a, now = new Date()) => apptStart(a) <= now
+// inside its one-hour slot right now
+export const apptOngoing = (a, now = new Date()) =>
+  apptStarted(a, now) && now < new Date(apptStart(a).getTime() + SLOT_MINUTES * 60000)
+
+export const nextApptStatuses = (a, now = new Date()) =>
   APPT_NEXT[a.status].filter(
-    (s) => !(s === 'Completed' && a.date > todayISO()) && !(s === 'Confirmed' && a.date < todayISO())
+    (s) => !(s === 'Completed' && !apptStarted(a, now)) && !(s === 'Confirmed' && a.date < todayISO())
   )
 
 export const nextOrderStatuses = (o) => {

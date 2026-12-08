@@ -4,6 +4,7 @@ import Login from './components/Login'
 import Modal from './components/Modal'
 import Notifications from './components/Notifications'
 import { useConfirm } from './components/Confirm'
+import { NavIcon } from './components/ui'
 import Booking from './pages/Booking'
 import Shop from './pages/Shop'
 import MyOrders from './pages/MyOrders'
@@ -136,7 +137,8 @@ export default function App() {
         <nav className="sidebar">
           {nav.map(([key, label]) => (
             <button key={key} className={current === key ? 'active' : ''} onClick={() => setPage(key)}>
-              {label}
+              <NavIcon name={key} />
+              <span>{label}</span>
               {key === 'shop' && cart.length > 0 && (
                 <span className="count">{cart.reduce((n, i) => n + i.qty, 0)}</span>
               )}
