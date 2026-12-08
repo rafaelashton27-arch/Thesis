@@ -13,6 +13,7 @@ export default function ManageAppointments() {
   const canManage = user.role === 'staff'
   const ask = useConfirm()
   const [filter, setFilter] = useState('All')
+  const [search, setSearch] = useState('')
   // re-check every 30 seconds, so "Mark as completed" appears when an appointment starts
   const [now, setNow] = useState(() => new Date())
   useEffect(() => {
@@ -39,8 +40,13 @@ export default function ManageAppointments() {
     if (ok) dispatch({ type: 'SET_APPT_STATUS', id: a.id, status })
   }
 
+  // matches the appointment number, customer, pet, service or vet
+  const query = search.trim().toLowerCase()
+  const matches = (a) =>
+    !query ||
+    [a.id, a.customerName, a.petName, a.service, a.vet].some((v) => (v || '').toLowerCase().includes(query))
   const rows = state.appointments
-    .filter((a) => filter === 'All' || a.status === filter)
+    .filter((a) => (filter === 'All' || a.status === filter) && matches(a))
     .slice()
     .sort((a, b) => (a.date + a.time).localeCompare(b.date + b.time))
 
@@ -54,16 +60,26 @@ export default function ManageAppointments() {
             : 'Track customer appointments. Appointment status is updated by staff.'
         }
       >
-        <select value={filter} onChange={(e) => setFilter(e.target.value)}>
-          <option>All</option>
-          {STATUSES.map((s) => (
-            <option key={s}>{s}</option>
-          ))}
-        </select>
+        <div className="row">
+          <input
+            type="search"
+            className="table-search"
+            aria-label="Search appointments"
+            placeholder="Search customer, pet or vet..."
+            value={search}
+            onChange={(e) => setSearch(e.target.value)}
+          />
+          <select aria-label="Filter by status" value={filter} onChange={(e) => setFilter(e.target.value)}>
+            <option>All</option>
+            {STATUSES.map((s) => (
+              <option key={s}>{s}</option>
+            ))}
+          </select>
+        </div>
       </PageHeader>
 
       {rows.length === 0 ? (
-        <Empty>No appointments found.</Empty>
+        <Empty>{query ? `No appointments match "${search.trim()}".` : 'No appointments found.'}</Empty>
       ) : (
         <div className="card table-wrap">
           <table>
