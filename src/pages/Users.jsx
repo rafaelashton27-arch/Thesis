@@ -3,7 +3,7 @@ import { useStore } from '../store'
 import { useConfirm } from '../components/Confirm'
 import Modal from '../components/Modal'
 import FormModal from '../components/FormModal'
-import { PageHeader, FieldError } from '../components/ui'
+import { PageHeader, FieldError, PasswordInput } from '../components/ui'
 import { LIMITS, clean, isValid, nameError, emailError, newPasswordError } from '../validation'
 
 const EMPTY = { name: '', email: '', password: '', confirm: '', role: 'customer' }
@@ -122,12 +122,12 @@ export default function Users() {
             </label>
             <label>
               Temporary password
-              <input type="password" autoComplete="new-password" value={form.password} onChange={(e) => set('password', e.target.value)} />
+              <PasswordInput autoComplete="new-password" value={form.password} onChange={(e) => set('password', e.target.value)} />
               <FieldError>{errors.password}</FieldError>
             </label>
             <label>
               Confirm password
-              <input type="password" autoComplete="new-password" value={form.confirm} onChange={(e) => set('confirm', e.target.value)} />
+              <PasswordInput autoComplete="new-password" value={form.confirm} onChange={(e) => set('confirm', e.target.value)} />
               <FieldError>{errors.confirm}</FieldError>
             </label>
             <div className="form-modal-actions">

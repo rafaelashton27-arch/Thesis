@@ -439,7 +439,7 @@ td .row + .small.muted { margin-top: 6px; }
 .cat-edit input { flex: 1; min-width: 0; }
 .cat-list + .small { margin-bottom: 16px; }
 
-/* ---------- table search (products, users, orders) ---------- */
+/* ---------- table search (products, users, orders, appointments) ---------- */
 .page-header .table-search { width: 260px; max-width: 100%; }
 .page-header .row select { width: auto; }
 
@@ -453,3 +453,12 @@ td .row + .small.muted { margin-top: 6px; }
 .order-items-list { list-style: none; margin: 12px 0 0; padding: 0; max-height: min(320px, 50vh); overflow-y: auto; border-top: 1px solid var(--line); }
 .order-items-list li { display: flex; justify-content: space-between; gap: 12px; padding: 8px 0; border-bottom: 1px solid var(--line); }
 .order-items-total { display: flex; justify-content: space-between; padding: 10px 0 16px; }
+
+/* ---------- password show / hide ---------- */
+.password-field { position: relative; display: flex; }
+.password-field input { padding-right: 40px; }
+.password-toggle { position: absolute; right: 4px; top: 50%; transform: translateY(-50%); display: grid; place-items: center; width: 32px; height: 32px; border: none; border-radius: 6px; background: none; color: var(--muted); cursor: pointer; }
+.password-toggle:hover { color: var(--text); background: var(--row-hover); }
+.password-toggle:focus-visible { outline: none; box-shadow: var(--ring); }
+/* Edge's own eye button vanishes when the box loses focus; ours replaces it */
+.password-field input::-ms-reveal, .password-field input::-ms-clear { display: none; }

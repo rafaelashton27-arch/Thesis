@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { useStore } from '../store'
-import { FieldError } from './ui'
+import { FieldError, PasswordInput } from './ui'
 import Modal from './Modal'
 import { LIMITS, clean, isValid, nameError, emailError, newPasswordError } from '../validation'
 
@@ -90,13 +90,13 @@ export default function Login() {
           </label>
           <label>
             Password
-            <input type="password" value={form.password} onChange={(e) => set('password', e.target.value)} />
+            <PasswordInput value={form.password} onChange={(e) => set('password', e.target.value)} />
             <FieldError>{errors.password}</FieldError>
           </label>
           {mode === 'register' && (
             <label>
               Confirm password
-              <input type="password" value={form.confirm} onChange={(e) => set('confirm', e.target.value)} />
+              <PasswordInput value={form.confirm} onChange={(e) => set('confirm', e.target.value)} />
               <FieldError>{errors.confirm}</FieldError>
             </label>
           )}

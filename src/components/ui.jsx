@@ -1,3 +1,4 @@
+import { useState } from 'react'
 import { stockStatus } from '../utils'
 
 const STATUS_CLASS = {
@@ -84,5 +85,30 @@ export function NavIcon({ name }) {
         <path key={d} d={d} />
       ))}
     </svg>
+  )
+}
+
+// Password box with its own Show/Hide button. It stays visible after the box loses focus
+// (Edge's built-in eye button disappears then, so it is hidden in index.css).
+export function PasswordInput(props) {
+  const [shown, setShown] = useState(false)
+  return (
+    <div className="password-field">
+      <input {...props} type={shown ? 'text' : 'password'} />
+      <button
+        type="button"
+        className="password-toggle"
+        aria-label={shown ? 'Hide password' : 'Show password'}
+        aria-pressed={shown}
+        title={shown ? 'Hide password' : 'Show password'}
+        onClick={() => setShown((s) => !s)}
+      >
+        <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+          <path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z" />
+          <circle cx="12" cy="12" r="3" />
+          {shown && <path d="M4 4l16 16" />}
+        </svg>
+      </button>
+    </div>
   )
 }
