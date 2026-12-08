@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import { useStore } from '../store'
 import { useConfirm } from '../components/Confirm'
-import { SERVICES, VETS, SLOTS, PET_TYPES, CANCEL_HOURS_BEFORE } from '../data/seed'
+import { PET_TYPES, CANCEL_HOURS_BEFORE } from '../data/seed'
 import { todayISO, dateISO, fmtDate, fmtTime, fmtDateTime, peso } from '../utils'
 import { StatusBadge, Empty, PageHeader, FieldError } from '../components/ui'
 import Modal from '../components/Modal'
@@ -10,17 +10,30 @@ import { LIMITS, clean, isValid, bookingErrors, slotPassed, canCustomerCancel, c
 
 export default function Booking() {
   const { state, dispatch, user, slotsVersion } = useStore()
+  // the admin manages these on the Appointments page
+  const services = state.services
+  const vets = state.vets.map((v) => v.name)
+  const timeSlots = state.slots.map((s) => s.time)
   const ask = useConfirm()
-  const [form, setForm] = useState({
+  const [form, setForm] = useState(() => ({
     petName: '',
     petType: PET_TYPES[0],
     petTypeOther: '',
-    service: SERVICES[0].name,
-    vet: VETS[0],
+    service: state.services[0]?.name || '',
+    vet: state.vets[0]?.name || '',
     date: todayISO(),
     time: '',
     notes: '',
-  })
+  }))
+  // if the admin renames or removes the chosen service, vet or time while this form is open, fall back
+  useEffect(() => {
+    setForm((f) => ({
+      ...f,
+      service: services.some((s) => s.name === f.service) ? f.service : services[0]?.name || '',
+      vet: vets.includes(f.vet) ? f.vet : vets[0] || '',
+      time: timeSlots.includes(f.time) ? f.time : '',
+    }))
+  }, [services.map((s) => s.name).join('|'), vets.join('|'), timeSlots.join('|')])
   const [msg, setMsg] = useState(null)
 
   const [errors, setErrors] = useState({})
@@ -66,13 +79,13 @@ export default function Booking() {
     setForm((f) => ({ ...f, time: '' }))
   }, [booked, form.time, busy])
 
-  const price = SERVICES.find((s) => s.name === form.service)?.price
+  const price = services.find((s) => s.name === form.service)?.price
 
   const submit = async (e) => {
     e.preventDefault()
     if (busy) return
     setMsg(null)
-    const found = bookingErrors(form)
+    const found = bookingErrors(form, { services, vets, slots: timeSlots })
     if (!found.time && isTaken(form.time)) found.time = 'That slot was just taken. Pick another time.'
     setErrors(found)
     if (!isValid(found)) return
@@ -157,7 +170,7 @@ export default function Booking() {
           <label>
             Service
             <select value={form.service} onChange={(e) => set('service', e.target.value)}>
-              {SERVICES.map((s) => (
+              {services.map((s) => (
                 <option key={s.name}>{s.name}</option>
               ))}
             </select>
@@ -168,7 +181,7 @@ export default function Booking() {
             <label>
               Veterinarian
               <select value={form.vet} onChange={(e) => set('vet', e.target.value)}>
-                {VETS.map((v) => (
+                {vets.map((v) => (
                   <option key={v}>{v}</option>
                 ))}
               </select>
@@ -189,7 +202,7 @@ export default function Booking() {
           <div>
             <div className="label-text">Time slot</div>
             <div className="slots">
-              {SLOTS.map((t) => {
+              {timeSlots.map((t) => {
                 const taken = isTaken(t)
                 const passed = form.date ? slotPassed(form.date, t) : false
                 return (
