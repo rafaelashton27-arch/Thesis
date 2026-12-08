@@ -153,10 +153,21 @@ td select { width: auto; padding: 6px 8px; }
 .product .btn { margin-top: 8px; }
 /* the cart stays in view; when it is taller than the screen it scrolls inside itself
    instead of sliding away with the product list */
+/* the cart is one fixed size: only its item list scrolls, the checkout stays put */
 .cart {
   position: sticky; top: calc(var(--topbar-h) + 16px);
-  max-height: calc(100vh - var(--topbar-h) - 32px); overflow-y: auto; overscroll-behavior: contain;
+  height: calc(100vh - var(--topbar-h) - 32px);
+  display: flex; flex-direction: column; margin-bottom: 0;
+  overflow-y: auto; /* last resort on very short screens */
 }
+.cart-head { display: flex; justify-content: space-between; align-items: baseline; flex-shrink: 0; margin-bottom: 8px; }
+.cart-head h2 { margin: 0; }
+.cart-items {
+  flex: 1 1 auto; min-height: 120px; overflow-y: auto; overscroll-behavior: contain;
+  margin: 0 -18px; padding: 0 18px; border-top: 1px solid var(--line); border-bottom: 1px solid var(--line);
+}
+.cart-items .empty { padding: 32px 0; }
+.cart-checkout { flex-shrink: 0; padding-top: 14px; }
 .qty { display: inline-flex; align-items: center; gap: 6px; }
 .qty button { min-width: 28px; height: 28px; border-radius: 6px; border: 1px solid var(--line); background: #fff; cursor: pointer; padding: 0 6px; }
 .segmented { display: flex; border: 1px solid var(--line); border-radius: 8px; overflow: hidden; }
@@ -183,7 +194,8 @@ tr:last-child td { border-bottom: 0; }
 
 @media (max-width: 900px) {
   .grid.shop { grid-template-columns: 1fr; }
-  .cart { position: static; max-height: none; overflow: visible; }
+  .cart { position: static; height: auto; overflow: visible; }
+  .cart-items { max-height: 320px; }
   .body { flex-direction: column; }
   .sidebar { width: 100%; flex-direction: row; overflow-x: auto; border-right: 0; border-bottom: 1px solid var(--line); height: auto; align-self: stretch; z-index: 4; }
   .sidebar .reset { margin-top: 0; }
