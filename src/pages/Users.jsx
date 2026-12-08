@@ -7,6 +7,7 @@ import { PageHeader, FieldError } from '../components/ui'
 import { LIMITS, clean, isValid, nameError, emailError, newPasswordError } from '../validation'
 
 const EMPTY = { name: '', email: '', password: '', confirm: '', role: 'customer' }
+const ONE_ADMIN = 'There can only be one admin account.'
 
 export default function Users() {
   const { state, dispatch, user: me } = useStore()
@@ -15,6 +16,8 @@ export default function Users() {
   const [errors, setErrors] = useState({})
   const [busy, setBusy] = useState(false)
   const [msg, setMsg] = useState(null)
+  // only one admin account is allowed (the database enforces it too)
+  const adminTaken = state.users.some((u) => u.role === 'admin')
 
   const openForm = (value) => {
     setForm(value)
@@ -38,6 +41,7 @@ export default function Users() {
       email: emailError(email) || (state.users.some((u) => u.email?.toLowerCase() === email) ? 'That email is already registered.' : ''),
       password: newPasswordError(form.password),
       confirm: form.confirm === form.password ? '' : 'Passwords do not match.',
+      role: form.role === 'admin' && adminTaken ? ONE_ADMIN : '',
     }
     setErrors(found)
     if (!isValid(found)) return
@@ -95,8 +99,11 @@ export default function Users() {
               <select value={form.role} onChange={(e) => set('role', e.target.value)}>
                 <option value="customer">Customer</option>
                 <option value="staff">Staff</option>
-                <option value="admin">Admin</option>
+                <option value="admin" disabled={adminTaken}>
+                  {adminTaken ? 'Admin (only one allowed)' : 'Admin'}
+                </option>
               </select>
+              <FieldError>{errors.role}</FieldError>
             </label>
             <label>
               Temporary password
@@ -161,7 +168,9 @@ export default function Users() {
                     >
                       <option value="customer">Customer</option>
                       <option value="staff">Staff</option>
-                      <option value="admin">Admin</option>
+                      <option value="admin" disabled={adminTaken && u.role !== 'admin'}>
+                        {adminTaken && u.role !== 'admin' ? 'Admin (only one allowed)' : 'Admin'}
+                      </option>
                     </select>
                   )}
                 </td>
