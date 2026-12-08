@@ -462,3 +462,10 @@ td .row + .small.muted { margin-top: 6px; }
 .password-toggle:focus-visible { outline: none; box-shadow: var(--ring); }
 /* Edge's own eye button vanishes when the box loses focus; ours replaces it */
 .password-field input::-ms-reveal, .password-field input::-ms-clear { display: none; }
+
+/* ---------- search box inside a card heading (My appointments) ---------- */
+.card-head { gap: 12px; }
+.card-head .card-search { width: 220px; max-width: 60%; padding: 6px 10px; }
+
+/* ---------- Orders: Active / Archived switch ---------- */
+.view-tabs { margin-bottom: 12px; }

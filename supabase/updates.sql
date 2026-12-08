@@ -232,6 +232,33 @@ revoke all on function public.set_appointment_status(text, text) from public, an
 grant execute on function public.set_order_status(text, text)       to authenticated;
 grant execute on function public.set_appointment_status(text, text) to authenticated;
 
+-- ---------- ORDER ARCHIVE -----------------------------------------------
+-- Staff can archive finished orders (completed or cancelled) to keep the Orders tab tidy.
+-- Archiving only hides the order from the main list; customers still see it in My Orders.
+alter table public.orders add column if not exists archived_at timestamptz;
+
+create or replace function public.set_order_archived(p_id text, p_archived boolean)
+returns void language plpgsql security definer set search_path = public as $$
+declare
+  o public.orders;
+begin
+  if auth.uid() is null then raise exception 'Please log in first.'; end if;
+  if not public.is_active() then raise exception 'Your account has been deactivated.'; end if;
+  if public.app_role() is distinct from 'staff' then
+    raise exception 'Only staff can archive orders.';
+  end if;
+  select * into o from public.orders where id = p_id for update;
+  if not found then raise exception 'Order not found.'; end if;
+  if p_archived and o.status not in ('Completed', 'Cancelled') then
+    raise exception 'Only completed or cancelled orders can be archived.';
+  end if;
+  update public.orders set archived_at = case when p_archived then now() else null end where id = p_id;
+end;
+$$;
+
+revoke all on function public.set_order_archived(text, boolean) from public, anon;
+grant execute on function public.set_order_archived(text, boolean) to authenticated;
+
 -- ---------- REAL-TIME ---------------------------------------------------
 do $$
 begin

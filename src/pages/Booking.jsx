@@ -25,6 +25,7 @@ export default function Booking() {
 
   const [errors, setErrors] = useState({})
   const [busy, setBusy] = useState(false)
+  const [apptSearch, setApptSearch] = useState('')
   const [slots, setSlots] = useState({ key: '', times: [] }) // times taken by any customer
   const [tick, setTick] = useState(0)
   const slotKey = `${form.vet}|${form.date}`
@@ -104,6 +105,11 @@ export default function Booking() {
   }
 
   const mine = state.appointments.filter((a) => a.customerId === user.id)
+  // matches the pet, service, vet, status or appointment number
+  const query = apptSearch.trim().toLowerCase()
+  const shownAppts = mine.filter(
+    (a) => !query || [a.id, a.petName, a.service, a.vet, a.status].some((v) => (v || '').toLowerCase().includes(query))
+  )
 
   return (
     <>
@@ -228,12 +234,26 @@ export default function Booking() {
         </form>
 
         <div className="card">
-          <h2>My appointments</h2>
+          <div className="card-head">
+            <h2>My appointments</h2>
+            {mine.length > 0 && (
+              <input
+                type="search"
+                className="card-search"
+                aria-label="Search my appointments"
+                placeholder="Search pet, service or vet..."
+                value={apptSearch}
+                onChange={(e) => setApptSearch(e.target.value)}
+              />
+            )}
+          </div>
           {mine.length === 0 ? (
             <Empty>No appointments yet.</Empty>
+          ) : shownAppts.length === 0 ? (
+            <Empty>No appointments match "{apptSearch.trim()}".</Empty>
           ) : (
             <div className="list">
-              {mine.map((a) => (
+              {shownAppts.map((a) => (
                 <div className="list-item" key={a.id}>
                   <div>
                     <strong>

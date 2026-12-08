@@ -43,6 +43,7 @@ const mapOrder = (o) => ({
   status: o.status,
   cancelledBy: o.cancelled_by || '',
   createdAt: o.created_at,
+  archivedAt: o.archived_at || null,
   items: (o.order_items || []).map((i) => ({
     productId: i.product_id || i.id,
     name: i.name,
@@ -255,6 +256,8 @@ export function StoreProvider({ children }) {
         }
         case 'SET_ORDER_STATUS':
           return rpc('set_order_status', { p_id: a.id, p_status: a.status })
+        case 'ARCHIVE_ORDER':
+          return rpc('set_order_archived', { p_id: a.id, p_archived: a.archived })
         case 'ADJUST_STOCK':
           return rpc('adjust_stock', { p_id: a.id, p_delta: a.delta })
         case 'SAVE_PRODUCT': {

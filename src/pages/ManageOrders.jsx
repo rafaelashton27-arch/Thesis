@@ -17,6 +17,7 @@ export default function ManageOrders() {
   const [filter, setFilter] = useState('All')
   const [viewing, setViewing] = useState(null) // order whose full item list is open
   const [search, setSearch] = useState('')
+  const [showArchived, setShowArchived] = useState(false)
 
   // matches the order number, the customer's name, or any item in the order
   const query = search.trim().toLowerCase()
@@ -25,7 +26,23 @@ export default function ManageOrders() {
     o.id.toLowerCase().includes(query) ||
     (o.customerName || '').toLowerCase().includes(query) ||
     o.items.some((i) => i.name.toLowerCase().includes(query))
-  const rows = state.orders.filter((o) => (filter === 'All' || o.fulfillment === filter) && matches(o))
+  // finished orders can be archived by staff; they move out of the main list but are never deleted
+  const archived = state.orders.filter((o) => o.archivedAt)
+  const active = state.orders.filter((o) => !o.archivedAt)
+  const rows = (showArchived ? archived : active).filter((o) => (filter === 'All' || o.fulfillment === filter) && matches(o))
+
+  const setArchived = async (o, value) => {
+    const ok = await ask(
+      value
+        ? {
+            message: `Archive order ${o.id}? It moves to the Archived list. The customer still sees it.`,
+            yes: 'Archive',
+            no: 'Keep it',
+          }
+        : { message: `Restore order ${o.id} to the main list?`, yes: 'Restore', no: 'Cancel' }
+    )
+    if (ok) dispatch({ type: 'ARCHIVE_ORDER', id: o.id, archived: value })
+  }
 
   return (
     <>
@@ -54,8 +71,25 @@ export default function ManageOrders() {
         </div>
       </PageHeader>
 
+      <div className="chips view-tabs" role="group" aria-label="Which orders">
+        <button
+          className={showArchived ? 'chip' : 'chip active'}
+          aria-pressed={!showArchived}
+          onClick={() => setShowArchived(false)}
+        >
+          Active ({active.length})
+        </button>
+        <button
+          className={showArchived ? 'chip active' : 'chip'}
+          aria-pressed={showArchived}
+          onClick={() => setShowArchived(true)}
+        >
+          Archived ({archived.length})
+        </button>
+      </div>
+
       {rows.length === 0 ? (
-        <Empty>{query ? `No orders match "${search.trim()}".` : 'No orders found.'}</Empty>
+        <Empty>{query ? `No orders match "${search.trim()}".` : showArchived ? 'No archived orders.' : 'No orders found.'}</Empty>
       ) : (
         <div className="card table-wrap">
           <table>
@@ -107,28 +141,38 @@ export default function ManageOrders() {
                   </td>
                   {canManage && (
                     <td>
-                      <select
-                        value={o.status}
-                        disabled={nextOrderStatuses(o).length === 0}
-                        onChange={async (e) => {
-                          const status = e.target.value
-                          const ok = await ask(
-                            status === 'Cancelled'
-                              ? { message: `Cancel order ${o.id}?`, yes: 'Yes, cancel', no: 'No, keep it' }
-                              : {
-                                  message: `Move order ${o.id} to "${status}"? The customer will be notified.`,
-                                  yes: 'Update status',
-                                  no: 'Go back',
-                                }
-                          )
-                          if (!ok) return
-                          dispatch({ type: 'SET_ORDER_STATUS', id: o.id, status })
-                        }}
-                      >
-                        {[o.status, ...nextOrderStatuses(o)].map((s) => (
-                          <option key={s}>{s}</option>
-                        ))}
-                      </select>
+                      {o.archivedAt ? (
+                        <button className="btn small" onClick={() => setArchived(o, false)}>
+                          Restore
+                        </button>
+                      ) : nextOrderStatuses(o).length === 0 ? (
+                        <button className="btn small" onClick={() => setArchived(o, true)}>
+                          Archive
+                        </button>
+                      ) : (
+                        <select
+                          value={o.status}
+                          disabled={nextOrderStatuses(o).length === 0}
+                          onChange={async (e) => {
+                            const status = e.target.value
+                            const ok = await ask(
+                              status === 'Cancelled'
+                                ? { message: `Cancel order ${o.id}?`, yes: 'Yes, cancel', no: 'No, keep it' }
+                                : {
+                                    message: `Move order ${o.id} to "${status}"? The customer will be notified.`,
+                                    yes: 'Update status',
+                                    no: 'Go back',
+                                  }
+                            )
+                            if (!ok) return
+                            dispatch({ type: 'SET_ORDER_STATUS', id: o.id, status })
+                          }}
+                        >
+                          {[o.status, ...nextOrderStatuses(o)].map((s) => (
+                            <option key={s}>{s}</option>
+                          ))}
+                        </select>
+                      )}
                     </td>
                   )}
                 </tr>
