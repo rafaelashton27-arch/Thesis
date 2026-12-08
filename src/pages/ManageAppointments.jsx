@@ -4,6 +4,8 @@ import { useConfirm } from '../components/Confirm'
 import { fmtDate, fmtTime, todayISO } from '../utils'
 import { StatusBadge, Empty, PageHeader } from '../components/ui'
 import { nextApptStatuses, apptStarted, apptOngoing } from '../validation'
+import Modal from '../components/Modal'
+import ClinicListModal from '../components/ClinicLists'
 
 const STATUSES = ['Pending', 'Confirmed', 'Completed', 'Cancelled']
 
@@ -11,6 +13,10 @@ export default function ManageAppointments() {
   const { state, dispatch, user } = useStore()
   // admins can only view appointments; staff update them (the database enforces this too)
   const canManage = user.role === 'staff'
+  // the admin keeps the lists customers book from: veterinarians, services and time slots
+  const isAdmin = user.role === 'admin'
+  const [managing, setManaging] = useState(null) // null | 'vets' | 'services' | 'slots'
+  const [msg, setMsg] = useState('')
   const ask = useConfirm()
   const [filter, setFilter] = useState('All')
   const [search, setSearch] = useState('')
@@ -43,8 +49,7 @@ export default function ManageAppointments() {
   // matches the appointment number, customer, pet, service or vet
   const query = search.trim().toLowerCase()
   const matches = (a) =>
-    !query ||
-    [a.id, a.customerName, a.petName, a.service, a.vet].some((v) => (v || '').toLowerCase().includes(query))
+    !query || [a.id, a.customerName, a.petName, a.service, a.vet].some((v) => (v || '').toLowerCase().includes(query))
   const rows = state.appointments
     .filter((a) => (filter === 'All' || a.status === filter) && matches(a))
     .slice()
@@ -57,7 +62,7 @@ export default function ManageAppointments() {
         subtitle={
           canManage
             ? 'Confirm, complete or cancel customer bookings.'
-            : 'Track customer appointments. Appointment status is updated by staff.'
+            : 'Track appointments (staff update their status) and manage vets, services and schedules.'
         }
       >
         <div className="row">
@@ -75,8 +80,28 @@ export default function ManageAppointments() {
               <option key={s}>{s}</option>
             ))}
           </select>
+          {isAdmin && (
+            <>
+              <button className="btn" onClick={() => setManaging('vets')}>
+                Veterinarians
+              </button>
+              <button className="btn" onClick={() => setManaging('services')}>
+                Services
+              </button>
+              <button className="btn" onClick={() => setManaging('slots')}>
+                Schedules
+              </button>
+            </>
+          )}
         </div>
       </PageHeader>
+
+      {managing && <ClinicListModal kind={managing} onClose={() => setManaging(null)} onDone={setMsg} />}
+      {msg && (
+        <Modal type="ok" onClose={() => setMsg('')}>
+          {msg}
+        </Modal>
+      )}
 
       {rows.length === 0 ? (
         <Empty>{query ? `No appointments match "${search.trim()}".` : 'No appointments found.'}</Empty>

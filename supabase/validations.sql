@@ -145,14 +145,14 @@ begin
     new.pet_type_other := '';
   end if;
   new.cancelled_by := '';
-  if new.service not in ('General Check-up', 'Vaccination', 'Deworming', 'Grooming',
-                         'Dental Cleaning', 'Minor Surgery Consult') then
+  -- vets, services and time slots are managed by the admin (tables from updates.sql)
+  if not exists (select 1 from public.services s where s.name = new.service) then
     raise exception 'Choose a valid service.';
   end if;
-  if new.vet not in ('Dr. Santos', 'Dr. Reyes') then
+  if not exists (select 1 from public.vets v where v.name = new.vet) then
     raise exception 'Choose a valid veterinarian.';
   end if;
-  if new.appt_time not in ('09:00', '10:00', '11:00', '13:00', '14:00', '15:00', '16:00') then
+  if not exists (select 1 from public.time_slots t where t.slot_time = new.appt_time) then
     raise exception 'Choose a valid time slot.';
   end if;
   if new.appt_date + new.appt_time::time <= v_now then

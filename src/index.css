@@ -438,6 +438,8 @@ td .row + .small.muted { margin-top: 6px; }
 .cat-row .row, .cat-edit .row { flex-wrap: nowrap; flex-shrink: 0; }
 .cat-edit input { flex: 1; min-width: 0; }
 .cat-list + .small { margin-bottom: 16px; }
+.cat-add .cat-price, .cat-edit .cat-price { flex: 0 0 110px; width: 110px; }
+.cat-list ~ .small { margin-bottom: 16px; }
 
 /* ---------- table search (products, users, orders, appointments) ---------- */
 .page-header .table-search { width: 260px; max-width: 100%; }

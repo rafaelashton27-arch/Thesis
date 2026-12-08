@@ -1,6 +1,6 @@
 // All input rules in one place. Each function returns an error message, or '' when the value is valid.
 // The database enforces the same rules (supabase/validations.sql). Change both together.
-import { SERVICES, VETS, SLOTS, PET_TYPES, CANCEL_HOURS_BEFORE } from './data/seed'
+import { PET_TYPES, CANCEL_HOURS_BEFORE } from './data/seed'
 import { todayISO, dateISO } from './utils'
 
 export const LIMITS = {
@@ -91,14 +91,15 @@ export const dateError = (date) => {
   return ''
 }
 
-export const bookingErrors = (f) => ({
+// lists = { services: [{ name, price }], vets: [names], slots: ['09:00', ...] } (managed by the admin)
+export const bookingErrors = (f, lists) => ({
   petName: petNameError(f.petName),
   petType: PET_TYPES.includes(f.petType) ? '' : 'Choose a pet type.',
   petTypeOther: f.petType === 'Other' ? petTypeOtherError(f.petTypeOther) : '',
-  service: SERVICES.some((s) => s.name === f.service) ? '' : 'Choose a service.',
-  vet: VETS.includes(f.vet) ? '' : 'Choose a veterinarian.',
+  service: lists.services.some((s) => s.name === f.service) ? '' : 'Choose a service.',
+  vet: lists.vets.includes(f.vet) ? '' : 'Choose a veterinarian.',
   date: dateError(f.date),
-  time: !SLOTS.includes(f.time)
+  time: !lists.slots.includes(f.time)
     ? 'Choose a time slot.'
     : !dateError(f.date) && slotPassed(f.date, f.time)
       ? 'That time has already passed.'
@@ -182,7 +183,7 @@ export const APPT_NEXT = {
   Cancelled: [],
 }
 
-// each booking slot is one hour (see SLOTS in data/seed.js)
+// each booking slot is one hour (the admin keeps slots at least an hour apart)
 export const SLOT_MINUTES = 60
 const apptStart = (a) => new Date(`${a.date}T${a.time}:00`)
 // completion is allowed only once the appointment's time has started

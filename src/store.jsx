@@ -1,6 +1,6 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react'
 import { supabase, isConfigured, createSignupClient } from './supabaseClient'
-import { CATEGORIES } from './data/seed'
+import { CATEGORIES, SERVICES, VETS, SLOTS } from './data/seed'
 
 // ---- map database rows (snake_case) to the shapes the pages use (camelCase) ----
 // active is missing until supabase/updates.sql has been run, so treat that as active
@@ -61,10 +61,25 @@ const mapNotification = (n) => ({
   createdAt: n.created_at,
 })
 
-const EMPTY = { users: [], products: [], appointments: [], orders: [], notifications: [], categories: CATEGORIES }
+// vets, services and time slots fall back to the fixed lists until their tables exist (supabase/updates.sql)
+const FALLBACK_VETS = VETS.map((name) => ({ id: null, name }))
+const FALLBACK_SERVICES = SERVICES.map((s) => ({ id: null, ...s }))
+const FALLBACK_SLOTS = SLOTS.map((time) => ({ id: null, time }))
+const EMPTY = {
+  users: [],
+  products: [],
+  appointments: [],
+  orders: [],
+  notifications: [],
+  categories: CATEGORIES,
+  vets: FALLBACK_VETS,
+  services: FALLBACK_SERVICES,
+  slots: FALLBACK_SLOTS,
+}
 
 // Actions whose pages show their own error message (no top banner needed).
-const HANDLED_BY_PAGE = new Set(['BOOK', 'PLACE_ORDER', 'SAVE_PRODUCT', 'ADD_USER', 'ADD_CATEGORY', 'RENAME_CATEGORY', 'DELETE_CATEGORY'])
+const HANDLED_BY_PAGE = new Set(['BOOK', 'PLACE_ORDER', 'SAVE_PRODUCT', 'ADD_USER', 'ADD_CATEGORY', 'RENAME_CATEGORY', 'DELETE_CATEGORY',
+  'SAVE_VET', 'DELETE_VET', 'SAVE_SERVICE', 'DELETE_SERVICE', 'SAVE_SLOT', 'DELETE_SLOT'])
 
 const DEACTIVATED = 'Your account has been deactivated. Please contact the clinic.'
 const EMAIL_TAKEN = 'That email is already registered.'
@@ -90,13 +105,16 @@ export function StoreProvider({ children }) {
 
   // ---------- load everything the current user is allowed to see ----------
   const refetch = useCallback(async () => {
-    const [p, a, o, u, n, c] = await Promise.all([
+    const [p, a, o, u, n, c, v, s, t] = await Promise.all([
       supabase.from('products').select('*').order('name'),
       supabase.from('appointments').select('*').order('created_at', { ascending: false }),
       supabase.from('orders').select('*, order_items(*)').order('created_at', { ascending: false }),
       supabase.from('profiles').select('*').order('created_at'),
       supabase.from('notifications').select('*').order('created_at', { ascending: false }).limit(30),
       supabase.from('categories').select('name').order('name'),
+      supabase.from('vets').select('id, name').order('name'),
+      supabase.from('services').select('id, name, price').order('name'),
+      supabase.from('time_slots').select('id, slot_time').order('slot_time'),
     ])
     if (n.error) console.warn('Notifications not loaded (run supabase/notifications.sql):', n.error.message)
     const err = p.error || a.error || o.error || u.error
@@ -113,6 +131,9 @@ export function StoreProvider({ children }) {
       notifications: (n.data || []).map(mapNotification),
       // fixed list until supabase/updates.sql has been run
       categories: c.data?.length ? c.data.map((x) => x.name) : CATEGORIES,
+      vets: v.data?.length ? v.data : FALLBACK_VETS,
+      services: s.data?.length ? s.data.map((x) => ({ ...x, price: Number(x.price) })) : FALLBACK_SERVICES,
+      slots: t.data?.length ? t.data.map((x) => ({ id: x.id, time: x.slot_time })) : FALLBACK_SLOTS,
     })
   }, [])
 
@@ -176,7 +197,7 @@ export function StoreProvider({ children }) {
       timer.current = setTimeout(refetch, 250)
     }
     const channel = supabase.channel('vetcare-live')
-    for (const table of ['products', 'appointments', 'orders', 'order_items', 'profiles', 'categories']) {
+    for (const table of ['products', 'appointments', 'orders', 'order_items', 'profiles', 'categories', 'vets', 'services', 'time_slots']) {
       channel.on('postgres_changes', { event: '*', schema: 'public', table }, schedule)
     }
     // customers cannot see each other's appointments, so a signal (no personal data) is sent instead
@@ -284,6 +305,19 @@ export function StoreProvider({ children }) {
           if (e) return { error: e.code === '23505' ? 'That category already exists.' : e.message }
           return {}
         }
+        // veterinarians, services and time slots (admin only; supabase/updates.sql)
+        case 'SAVE_VET':
+          return rpc('save_vet', { p_id: a.id || null, p_name: a.name })
+        case 'DELETE_VET':
+          return rpc('delete_vet', { p_id: a.id })
+        case 'SAVE_SERVICE':
+          return rpc('save_service', { p_id: a.id || null, p_name: a.name, p_price: a.price })
+        case 'DELETE_SERVICE':
+          return rpc('delete_service', { p_id: a.id })
+        case 'SAVE_SLOT':
+          return rpc('save_time_slot', { p_id: a.id || null, p_time: a.time })
+        case 'DELETE_SLOT':
+          return rpc('delete_time_slot', { p_id: a.id })
         case 'DELETE_CATEGORY':
           return rpc('delete_category', { p_name: a.name })
         case 'DELETE_PRODUCT': {
