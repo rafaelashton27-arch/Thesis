@@ -3,6 +3,17 @@
 -- Run AFTER schema.sql and updates.sql in Supabase > SQL Editor. Safe to run again.
 -- =====================================================================
 
+-- Stop early, with a clear message, if supabase/updates.sql has not been run yet.
+do $$
+begin
+  if not exists (
+    select 1 from information_schema.columns
+    where table_schema = 'public' and table_name = 'profiles' and column_name = 'active'
+  ) then
+    raise exception 'Run supabase/updates.sql first, then run this file again.';
+  end if;
+end $$;
+
 create table if not exists public.notifications (
   id bigint generated always as identity primary key,
   user_id uuid not null references public.profiles(id) on delete cascade,
@@ -120,3 +131,6 @@ begin
     alter publication supabase_realtime add table public.notifications;
   end if;
 end $$;
+
+-- make Supabase's API see the changes right away
+notify pgrst, 'reload schema';

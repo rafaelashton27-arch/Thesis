@@ -283,6 +283,12 @@ export function StoreProvider({ children }) {
         }
         case 'SET_USER_ACTIVE': {
           const { error: e } = await supabase.from('profiles').update({ active: a.active }).eq('id', a.id)
+          // the column comes from supabase/updates.sql
+          if (e && /'active' column|column .*active.* does not exist/i.test(e.message))
+            return {
+              error:
+                'The database does not have the account status column yet. In Supabase > SQL Editor, run supabase/updates.sql, then try again.',
+            }
           return e ? { error: e.message } : {}
         }
         case 'ADD_USER': {

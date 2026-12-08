@@ -184,3 +184,8 @@ begin
     alter publication supabase_realtime add table public.categories;
   end if;
 end $$;
+
+-- ---------- REFRESH THE API ---------------------------------------------
+-- Makes Supabase's API see the new columns right away
+-- (fixes "Could not find the 'active' column of 'profiles' in the schema cache").
+notify pgrst, 'reload schema';
