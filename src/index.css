@@ -468,4 +468,10 @@ td .row + .small.muted { margin-top: 6px; }
 .card-head .card-search { width: 220px; max-width: 60%; padding: 6px 10px; }
 
 /* ---------- Orders: Active / Archived switch ---------- */
-.view-tabs { margin-bottom: 12px; }
+.view-tabs { display: inline-flex; margin-bottom: 14px; background: var(--card); border: 1px solid var(--line); box-shadow: var(--shadow-xs); }
+.view-tabs button { flex: none; display: inline-flex; align-items: center; gap: 8px; padding: 7px 16px; color: var(--muted); font-size: 0.9rem; transition: background 0.15s, color 0.15s; }
+.view-tabs button:hover:not(.active) { color: var(--text); background: var(--row-hover); }
+.view-tabs button.active { background: var(--primary); color: #fff; box-shadow: var(--shadow-xs); }
+.view-tabs button:focus-visible { outline: none; box-shadow: var(--ring); }
+.tab-count { min-width: 22px; padding: 1px 7px; border-radius: 999px; background: var(--head-bg); border: 1px solid var(--line); color: var(--muted); font-size: 0.75rem; font-weight: 600; text-align: center; }
+.view-tabs button.active .tab-count { background: rgba(255, 255, 255, 0.2); border-color: transparent; color: #fff; }
