@@ -13,8 +13,8 @@ export default function ManageOrders() {
   const { state, dispatch, user } = useStore()
   // admins can only view orders; staff update them
   const canManage = user.role === 'staff'
-  // archiving does not change an order's status, so admins can archive too
-  const canArchive = user.role === 'staff' || user.role === 'admin'
+  // only the admin archives orders (staff can still view the Archived list)
+  const canArchive = user.role === 'admin'
   const ask = useConfirm()
   const [filter, setFilter] = useState('All')
   const [viewing, setViewing] = useState(null) // order whose full item list is open
@@ -73,20 +73,12 @@ export default function ManageOrders() {
         </div>
       </PageHeader>
 
-      <div className="chips view-tabs" role="group" aria-label="Which orders">
-        <button
-          className={showArchived ? 'chip' : 'chip active'}
-          aria-pressed={!showArchived}
-          onClick={() => setShowArchived(false)}
-        >
-          Active ({active.length})
+      <div className="tabs view-tabs" role="group" aria-label="Which orders">
+        <button type="button" className={showArchived ? '' : 'active'} aria-pressed={!showArchived} onClick={() => setShowArchived(false)}>
+          Active <span className="tab-count">{active.length}</span>
         </button>
-        <button
-          className={showArchived ? 'chip active' : 'chip'}
-          aria-pressed={showArchived}
-          onClick={() => setShowArchived(true)}
-        >
-          Archived ({archived.length})
+        <button type="button" className={showArchived ? 'active' : ''} aria-pressed={showArchived} onClick={() => setShowArchived(true)}>
+          Archived <span className="tab-count">{archived.length}</span>
         </button>
       </div>
 
@@ -143,14 +135,8 @@ export default function ManageOrders() {
                   </td>
                   {canManage && (
                     <td>
-                      {o.archivedAt ? (
-                        <button className="btn small" onClick={() => setArchived(o, false)}>
-                          Restore
-                        </button>
-                      ) : nextOrderStatuses(o).length === 0 ? (
-                        <button className="btn small" onClick={() => setArchived(o, true)}>
-                          Archive
-                        </button>
+                      {nextOrderStatuses(o).length === 0 ? (
+                        <span className="muted small">{o.archivedAt ? 'Archived' : 'No further changes'}</span>
                       ) : (
                         <select
                           value={o.status}
