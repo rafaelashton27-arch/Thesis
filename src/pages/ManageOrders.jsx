@@ -13,6 +13,8 @@ export default function ManageOrders() {
   const { state, dispatch, user } = useStore()
   // admins can only view orders; staff update them
   const canManage = user.role === 'staff'
+  // archiving does not change an order's status, so admins can archive too
+  const canArchive = user.role === 'staff' || user.role === 'admin'
   const ask = useConfirm()
   const [filter, setFilter] = useState('All')
   const [viewing, setViewing] = useState(null) // order whose full item list is open
@@ -26,7 +28,7 @@ export default function ManageOrders() {
     o.id.toLowerCase().includes(query) ||
     (o.customerName || '').toLowerCase().includes(query) ||
     o.items.some((i) => i.name.toLowerCase().includes(query))
-  // finished orders can be archived by staff; they move out of the main list but are never deleted
+  // finished orders can be archived; they move out of the main list but are never deleted
   const archived = state.orders.filter((o) => o.archivedAt)
   const active = state.orders.filter((o) => !o.archivedAt)
   const rows = (showArchived ? archived : active).filter((o) => (filter === 'All' || o.fulfillment === filter) && matches(o))
@@ -101,7 +103,7 @@ export default function ManageOrders() {
                 <th>Type</th>
                 <th>Total</th>
                 <th>Status</th>
-                {canManage && <th>Update</th>}
+                {canManage ? <th>Update</th> : canArchive && <th>Archive</th>}
               </tr>
             </thead>
             <tbody>
@@ -172,6 +174,21 @@ export default function ManageOrders() {
                             <option key={s}>{s}</option>
                           ))}
                         </select>
+                      )}
+                    </td>
+                  )}
+                  {!canManage && canArchive && (
+                    <td>
+                      {o.archivedAt ? (
+                        <button className="btn small" onClick={() => setArchived(o, false)}>
+                          Restore
+                        </button>
+                      ) : nextOrderStatuses(o).length === 0 ? (
+                        <button className="btn small" onClick={() => setArchived(o, true)}>
+                          Archive
+                        </button>
+                      ) : (
+                        <span className="muted small">When finished</span>
                       )}
                     </td>
                   )}

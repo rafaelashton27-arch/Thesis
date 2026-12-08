@@ -233,7 +233,7 @@ grant execute on function public.set_order_status(text, text)       to authentic
 grant execute on function public.set_appointment_status(text, text) to authenticated;
 
 -- ---------- ORDER ARCHIVE -----------------------------------------------
--- Staff can archive finished orders (completed or cancelled) to keep the Orders tab tidy.
+-- Admins and staff can archive finished orders (completed or cancelled) to keep the Orders tab tidy.
 -- Archiving only hides the order from the main list; customers still see it in My Orders.
 alter table public.orders add column if not exists archived_at timestamptz;
 
@@ -244,8 +244,9 @@ declare
 begin
   if auth.uid() is null then raise exception 'Please log in first.'; end if;
   if not public.is_active() then raise exception 'Your account has been deactivated.'; end if;
-  if public.app_role() is distinct from 'staff' then
-    raise exception 'Only staff can archive orders.';
+  -- archiving does not change the order's status, so admins can do it too
+  if coalesce(public.app_role(), '') not in ('admin', 'staff') then
+    raise exception 'Only admins and staff can archive orders.';
   end if;
   select * into o from public.orders where id = p_id for update;
   if not found then raise exception 'Order not found.'; end if;
