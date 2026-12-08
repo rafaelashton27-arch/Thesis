@@ -1,18 +1,22 @@
-import { useEffect, useState } from 'react'
+import { lazy, Suspense, useEffect, useState } from 'react'
 import { useStore } from './store'
 import Login from './components/Login'
 import Modal from './components/Modal'
 import Notifications from './components/Notifications'
 import { useConfirm } from './components/Confirm'
 import { NavIcon } from './components/ui'
-import Booking from './pages/Booking'
-import Shop from './pages/Shop'
-import MyOrders from './pages/MyOrders'
-import ManageAppointments from './pages/ManageAppointments'
-import ManageOrders from './pages/ManageOrders'
-import Stock from './pages/Stock'
-import Dashboard from './pages/Dashboard'
-import Users from './pages/Users'
+import { PageSkeleton } from './components/Skeletons'
+
+// each tab is its own file, downloaded the first time it is opened;
+// its skeleton shows meanwhile (and while the data is still loading after login)
+const Booking = lazy(() => import('./pages/Booking'))
+const Shop = lazy(() => import('./pages/Shop'))
+const MyOrders = lazy(() => import('./pages/MyOrders'))
+const ManageAppointments = lazy(() => import('./pages/ManageAppointments'))
+const ManageOrders = lazy(() => import('./pages/ManageOrders'))
+const Stock = lazy(() => import('./pages/Stock'))
+const Dashboard = lazy(() => import('./pages/Dashboard'))
+const Users = lazy(() => import('./pages/Users'))
 
 const NAV = {
   customer: [
@@ -57,7 +61,7 @@ function SetupNeeded() {
 }
 
 export default function App() {
-  const { user, loading, error, clearError, signOut, isConfigured } = useStore()
+  const { user, loading, dataLoading, error, clearError, signOut, isConfigured } = useStore()
   const [page, setPage] = useState(null)
   const [cart, setCart] = useState([])
   const ask = useConfirm()
@@ -161,7 +165,14 @@ export default function App() {
               {error}
             </Modal>
           )}
-          {renderPage()}
+          {/* key: a tab opened for the first time shows its own skeleton, not the previous tab */}
+          {dataLoading ? (
+            <PageSkeleton page={current} role={user.role} />
+          ) : (
+            <Suspense key={current} fallback={<PageSkeleton page={current} role={user.role} />}>
+              {renderPage()}
+            </Suspense>
+          )}
         </main>
       </div>
     </div>
