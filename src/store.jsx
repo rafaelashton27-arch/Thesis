@@ -95,6 +95,7 @@ export function StoreProvider({ children }) {
       supabase.from('categories').select('name').order('name'),
     ])
     if (n.error) console.warn('Notifications not loaded (run supabase/notifications.sql):', n.error.message)
+    if (c.error) console.warn('Categories not loaded (run supabase/updates.sql):', c.error.message)
     const err = p.error || a.error || o.error || u.error
     if (err) {
       setError(err.message)

@@ -53,6 +53,10 @@ select distinct p.category from public.products p
 where not exists (select 1 from public.categories c where lower(c.name) = lower(p.category));
 
 alter table public.categories enable row level security;
+-- Newer Supabase projects do not give the app access to new tables automatically
+-- (without this the app gets "403 Forbidden" when loading or adding categories).
+-- Row level security below still decides who may add.
+grant select, insert on public.categories to authenticated;
 
 drop policy if exists "categories: read" on public.categories;
 create policy "categories: read" on public.categories
