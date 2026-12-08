@@ -63,7 +63,7 @@ const mapNotification = (n) => ({
 const EMPTY = { users: [], products: [], appointments: [], orders: [], notifications: [], categories: CATEGORIES }
 
 // Actions whose pages show their own error message (no top banner needed).
-const HANDLED_BY_PAGE = new Set(['BOOK', 'PLACE_ORDER', 'SAVE_PRODUCT', 'ADD_USER', 'ADD_CATEGORY'])
+const HANDLED_BY_PAGE = new Set(['BOOK', 'PLACE_ORDER', 'SAVE_PRODUCT', 'ADD_USER', 'ADD_CATEGORY', 'RENAME_CATEGORY', 'DELETE_CATEGORY'])
 
 const DEACTIVATED = 'Your account has been deactivated. Please contact the clinic.'
 const EMAIL_TAKEN = 'That email is already registered.'
@@ -275,6 +275,13 @@ export function StoreProvider({ children }) {
           if (e) return { error: e.code === '23505' ? 'That category already exists.' : e.message }
           return {}
         }
+        case 'RENAME_CATEGORY': {
+          const { error: e } = await supabase.rpc('rename_category', { p_old: a.from, p_new: a.to })
+          if (e) return { error: e.code === '23505' ? 'That category already exists.' : e.message }
+          return {}
+        }
+        case 'DELETE_CATEGORY':
+          return rpc('delete_category', { p_name: a.name })
         case 'DELETE_PRODUCT': {
           const { error: e } = await supabase.from('products').delete().eq('id', a.id)
           return e ? { error: e.message } : {}
