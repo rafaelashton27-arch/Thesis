@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { useStore } from './store'
 import Login from './components/Login'
+import Modal from './components/Modal'
 import Booking from './pages/Booking'
 import Shop from './pages/Shop'
 import MyOrders from './pages/MyOrders'
@@ -125,12 +126,9 @@ export default function App() {
         </nav>
         <main className="content">
           {error && (
-            <div className="alert bad" style={{ marginBottom: 16 }}>
-              {error}{' '}
-              <button className="link" onClick={clearError}>
-                Dismiss
-              </button>
-            </div>
+            <Modal type="bad" onClose={clearError}>
+              {error}
+            </Modal>
           )}
           {renderPage()}
         </main>

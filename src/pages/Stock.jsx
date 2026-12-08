@@ -3,6 +3,7 @@ import { useStore } from '../store'
 import { CATEGORIES } from '../data/seed'
 import { peso, stockStatus } from '../utils'
 import { StockBadge, PageHeader, FieldError } from '../components/ui'
+import Modal from '../components/Modal'
 import { LIMITS, clean, isValid, productErrors } from '../validation'
 
 const EMPTY = { name: '', category: CATEGORIES[0], price: '', stock: '', reorderLevel: '5' }
@@ -106,7 +107,11 @@ export default function Stock() {
               <FieldError>{errors.reorderLevel}</FieldError>
             </label>
           </div>
-          {error && <div className="alert bad">{error}</div>}
+          {error && (
+            <Modal type="bad" onClose={() => setError('')}>
+              {error}
+            </Modal>
+          )}
           <div className="row">
             <button className="btn primary" type="submit" disabled={busy}>
               Save

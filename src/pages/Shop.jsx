@@ -3,6 +3,7 @@ import { useStore } from '../store'
 import { CATEGORIES, DELIVERY_FEE } from '../data/seed'
 import { peso } from '../utils'
 import { StockBadge, PageHeader, FieldError } from '../components/ui'
+import Modal from '../components/Modal'
 import { LIMITS, clean, isValid, contactError, addressError, normalizeContact } from '../validation'
 
 export default function Shop({ cart, setCart, goToOrders }) {
@@ -238,14 +239,13 @@ export default function Shop({ cart, setCart, goToOrders }) {
             </div>
 
             {msg && (
-              <div className={`alert ${msg.type}`}>
-                {msg.text}{' '}
-                {msg.type === 'ok' && (
-                  <button className="link" onClick={goToOrders}>
-                    View orders
-                  </button>
-                )}
-              </div>
+              <Modal
+                type={msg.type}
+                onClose={() => setMsg(null)}
+                action={msg.type === 'ok' ? { label: 'View orders', onClick: goToOrders } : undefined}
+              >
+                {msg.text}
+              </Modal>
             )}
             <button className="btn primary" onClick={placeOrder} disabled={busy || cart.length === 0}>
               {busy ? 'Placing order...' : 'Place order'}

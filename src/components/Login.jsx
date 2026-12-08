@@ -1,10 +1,11 @@
 import { useState } from 'react'
 import { useStore } from '../store'
 import { FieldError } from './ui'
+import Modal from './Modal'
 import { LIMITS, clean, isValid, nameError, emailError, newPasswordError } from '../validation'
 
 export default function Login() {
-  const { signIn, signUp, error: storeError } = useStore()
+  const { signIn, signUp, error: storeError, clearError } = useStore()
   const [mode, setMode] = useState('login')
   const [form, setForm] = useState({ name: '', email: '', password: '', confirm: '' })
   const [errors, setErrors] = useState({})
@@ -99,8 +100,18 @@ export default function Login() {
               <FieldError>{errors.confirm}</FieldError>
             </label>
           )}
-          {(error || storeError) && <div className="alert bad">{error || storeError}</div>}
-          {info && <div className="alert ok">{info}</div>}
+          {(error || storeError) && (
+            <Modal
+              type="bad"
+              onClose={() => {
+                setError('')
+                clearError()
+              }}
+            >
+              {error || storeError}
+            </Modal>
+          )}
+          {info && <Modal onClose={() => setInfo('')}>{info}</Modal>}
           <button className="btn primary" type="submit" disabled={busy}>
             {busy ? 'Please wait...' : mode === 'login' ? 'Log in' : 'Create customer account'}
           </button>

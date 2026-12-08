@@ -3,6 +3,7 @@ import { useStore } from '../store'
 import { SERVICES, VETS, SLOTS, PET_TYPES } from '../data/seed'
 import { todayISO, dateISO, fmtDate, peso } from '../utils'
 import { StatusBadge, Empty, PageHeader, FieldError } from '../components/ui'
+import Modal from '../components/Modal'
 import { supabase } from '../supabaseClient'
 import { LIMITS, clean, isValid, bookingErrors, slotPassed } from '../validation'
 
@@ -174,7 +175,11 @@ export default function Booking() {
             <FieldError>{errors.notes}</FieldError>
           </label>
 
-          {msg && <div className={`alert ${msg.type}`}>{msg.text}</div>}
+          {msg && (
+            <Modal type={msg.type} onClose={() => setMsg(null)}>
+              {msg.text}
+            </Modal>
+          )}
           <button className="btn primary" type="submit" disabled={busy}>
             {busy ? 'Booking...' : 'Book appointment'}
           </button>
