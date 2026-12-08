@@ -80,8 +80,16 @@ export default function ManageOrders() {
                         disabled={nextOrderStatuses(o).length === 0}
                         onChange={async (e) => {
                           const status = e.target.value
-                          if (status === 'Cancelled' && !(await ask({ message: `Cancel order ${o.id}?`, yes: 'Yes, cancel', no: 'No, keep it' })))
-                            return
+                          const ok = await ask(
+                            status === 'Cancelled'
+                              ? { message: `Cancel order ${o.id}?`, yes: 'Yes, cancel', no: 'No, keep it' }
+                              : {
+                                  message: `Move order ${o.id} to "${status}"? The customer will be notified.`,
+                                  yes: 'Update status',
+                                  no: 'Go back',
+                                }
+                          )
+                          if (!ok) return
                           dispatch({ type: 'SET_ORDER_STATUS', id: o.id, status })
                         }}
                       >

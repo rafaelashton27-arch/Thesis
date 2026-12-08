@@ -69,8 +69,16 @@ export default function ManageAppointments() {
                       disabled={nextApptStatuses(a).length === 0}
                       onChange={async (e) => {
                         const status = e.target.value
-                        if (status === 'Cancelled' && !(await ask({ message: `Cancel appointment ${a.id}?`, yes: 'Yes, cancel', no: 'No, keep it' })))
-                          return
+                        const ok = await ask(
+                          status === 'Cancelled'
+                            ? { message: `Cancel appointment ${a.id}?`, yes: 'Yes, cancel', no: 'No, keep it' }
+                            : {
+                                message: `Mark appointment ${a.id} (${a.petName}) as ${status}? The customer will be notified.`,
+                                yes: `Mark ${status.toLowerCase()}`,
+                                no: 'Go back',
+                              }
+                        )
+                        if (!ok) return
                         dispatch({ type: 'SET_APPT_STATUS', id: a.id, status })
                       }}
                     >

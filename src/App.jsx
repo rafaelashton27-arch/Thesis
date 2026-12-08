@@ -3,6 +3,7 @@ import { useStore } from './store'
 import Login from './components/Login'
 import Modal from './components/Modal'
 import Notifications from './components/Notifications'
+import { useConfirm } from './components/Confirm'
 import Booking from './pages/Booking'
 import Shop from './pages/Shop'
 import MyOrders from './pages/MyOrders'
@@ -56,6 +57,7 @@ export default function App() {
   const { user, loading, error, clearError, signOut, isConfigured } = useStore()
   const [page, setPage] = useState(null)
   const [cart, setCart] = useState([])
+  const ask = useConfirm()
 
   // Land on the first page of the role whenever someone logs in or their role changes.
   useEffect(() => {
@@ -66,7 +68,16 @@ export default function App() {
   if (loading) return <div className="login-wrap"><p className="muted">Loading...</p></div>
   if (!user) return <Login />
 
-  const logout = () => {
+  const logout = async () => {
+    const items = cart.reduce((n, i) => n + i.qty, 0)
+    const ok = await ask({
+      message: items
+        ? `Log out? The ${items} item${items === 1 ? '' : 's'} in your cart will be removed.`
+        : 'Log out of VetCare?',
+      yes: 'Log out',
+      no: 'Stay logged in',
+    })
+    if (!ok) return
     setCart([])
     signOut()
   }

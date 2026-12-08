@@ -46,6 +46,13 @@ export default function Stock() {
     const found = productErrors(editing, state.products, categories)
     setErrors(found)
     if (!isValid(found)) return
+    const name = clean(editing.name)
+    const ok = await ask(
+      editing.id
+        ? { message: `Save changes to "${name}"? Customers see the new details right away.`, yes: 'Save changes', no: 'Keep editing' }
+        : { message: `Add "${name}" to the shop?`, yes: 'Add product', no: 'Keep editing' }
+    )
+    if (!ok) return
     setBusy(true)
     const res = await dispatch({
       type: 'SAVE_PRODUCT',
@@ -63,6 +70,17 @@ export default function Stock() {
     openForm(null)
   }
 
+  // stock never goes below zero (the database clamps it too)
+  const adjust = async (p, delta) => {
+    const next = Math.max(0, p.stock + delta)
+    const ok = await ask({
+      message: `${delta > 0 ? 'Add' : 'Remove'} ${Math.abs(delta)} ${p.name}? Stock goes from ${p.stock} to ${next}.`,
+      yes: delta > 0 ? `Add ${delta}` : `Remove ${-delta}`,
+      no: 'Cancel',
+    })
+    if (ok) dispatch({ type: 'ADJUST_STOCK', id: p.id, delta })
+  }
+
   const openCategoryForm = (value) => {
     setNewCategory(value)
     setCategoryErr('')
@@ -75,6 +93,7 @@ export default function Stock() {
     const found = categoryError(name, categories)
     setCategoryErr(found)
     if (found) return
+    if (!(await ask({ message: `Add the category "${name}"?`, yes: 'Add category', no: 'Keep editing' }))) return
     setBusy(true)
     const res = await dispatch({ type: 'ADD_CATEGORY', name })
     setBusy(false)
@@ -243,9 +262,9 @@ export default function Stock() {
                 </td>
                 <td>
                   <div className="qty">
-                    <button disabled={p.stock === 0} onClick={() => dispatch({ type: 'ADJUST_STOCK', id: p.id, delta: -1 })}>−1</button>
-                    <button onClick={() => dispatch({ type: 'ADJUST_STOCK', id: p.id, delta: 1 })}>+1</button>
-                    <button onClick={() => dispatch({ type: 'ADJUST_STOCK', id: p.id, delta: 10 })}>+10</button>
+                    <button disabled={p.stock === 0} onClick={() => adjust(p, -1)}>−1</button>
+                    <button onClick={() => adjust(p, 1)}>+1</button>
+                    <button onClick={() => adjust(p, 10)}>+10</button>
                   </div>
                 </td>
                 {isAdmin && (

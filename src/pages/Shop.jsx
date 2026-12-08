@@ -4,10 +4,12 @@ import { DELIVERY_FEE } from '../data/seed'
 import { peso } from '../utils'
 import { StockBadge, PageHeader, FieldError } from '../components/ui'
 import Modal from '../components/Modal'
+import { useConfirm } from '../components/Confirm'
 import { LIMITS, clean, isValid, contactError, addressError, normalizeContact, formatContact } from '../validation'
 
 export default function Shop({ cart, setCart, goToOrders }) {
   const { state, dispatch, user } = useStore()
+  const ask = useConfirm()
   const [category, setCategory] = useState('All')
   const [search, setSearch] = useState('')
   const [checkout, setCheckout] = useState({ fulfillment: 'pickup', address: '', contact: '', payment: 'Pay at store' })
@@ -103,6 +105,16 @@ export default function Shop({ cart, setCart, goToOrders }) {
         text: `Not enough stock for "${short.name}" (only ${p ? p.stock : 0} left). Please adjust your cart.`,
       })
     }
+
+    const items = cart.reduce((n, i) => n + i.qty, 0)
+    const ok = await ask({
+      message: `Place this order for ${peso(total)} (${items} item${items === 1 ? '' : 's'}, ${
+        checkout.fulfillment === 'delivery' ? 'delivery' : 'store pickup'
+      })?`,
+      yes: 'Place order',
+      no: 'Go back',
+    })
+    if (!ok) return
 
     // The database re-checks stock and prices and deducts stock in one safe step.
     setBusy(true)
