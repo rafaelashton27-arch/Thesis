@@ -381,3 +381,48 @@ td .badge { display: inline-flex; }
 .badge.ongoing { background: var(--info-bg); color: var(--info); }
 .badge.ongoing::before { content: ''; width: 6px; height: 6px; margin-right: 5px; border-radius: 50%; background: currentColor; animation: pulse 1.6s infinite; }
 td .row + .small.muted { margin-top: 6px; }
+
+/* ===== cart fits the screen ===== */
+/* starts at the top of the page area and ends just above the bottom edge, at any zoom,
+   so the cart never needs the page scrolled to reach "Place order" */
+:root { --cart-gap: 28px; } /* same as the page's top padding, so the cart never shifts */
+.cart {
+  top: calc(var(--topbar-h) + var(--cart-gap));
+  height: calc(100vh - var(--topbar-h) - 2 * var(--cart-gap));
+  height: calc(100dvh - var(--topbar-h) - 2 * var(--cart-gap));
+  padding: 16px 18px;
+}
+.cart-items { min-height: 96px; }
+/* tighter checkout, so more room is left for the items */
+.cart-checkout { gap: 8px; padding-top: 12px; }
+.cart-checkout label { gap: 3px; }
+.cart-checkout .segmented button { padding: 7px; }
+.cart-checkout input, .cart-checkout textarea { padding: 7px 10px; }
+.cart-checkout .static-field { padding: 7px 12px; }
+.cart-checkout .totals > div { padding: 1px 0; }
+.cart-checkout .totals .grand { margin-top: 2px; padding-top: 6px; }
+.cart-checkout .label-text { margin-bottom: 2px; }
+@media (max-width: 900px) {
+  .cart { height: auto; }
+}
+
+/* checkout: compact rows, and a footer with the total + Place order that is always on screen */
+.label-row { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; }
+.label-row .small { font-weight: 500; }
+.pay-row { display: flex; justify-content: space-between; align-items: center; padding: 7px 12px; border: 1px solid var(--line); border-radius: 8px; background: var(--bg); }
+.pay-row .label-text { margin: 0; }
+.cart-footer { flex-shrink: 0; display: flex; flex-direction: column; gap: 10px; margin: 12px -18px -16px; padding: 12px 18px 16px; border-top: 1px solid var(--line); background: var(--card); border-radius: 0 0 var(--radius) var(--radius); }
+.cart-footer .totals > div { padding: 1px 0; }
+.cart-footer .totals .grand { margin-top: 2px; padding-top: 6px; }
+.cart { overflow: hidden; }
+/* short screens: the checkout fields get their own scroll too, the footer never moves */
+@media (max-height: 760px) and (min-width: 901px) {
+  .cart-items { min-height: 72px; }
+  .cart-checkout { flex: 0 1 auto; min-height: 0; overflow-y: auto; }
+}
+@media (max-width: 900px) {
+  .cart { overflow: visible; }
+  .cart-footer { margin-bottom: 0; }
+}
+/* the item list takes whatever room is left; the checkout fields keep their size first */
+.cart-items { flex: 1 1 0; }
