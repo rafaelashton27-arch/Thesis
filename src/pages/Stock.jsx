@@ -70,6 +70,17 @@ export default function Stock() {
     openForm(null)
   }
 
+  // stock never goes below zero (the database clamps it too)
+  const adjust = async (p, delta) => {
+    const next = Math.max(0, p.stock + delta)
+    const ok = await ask({
+      message: `${delta > 0 ? 'Add' : 'Remove'} ${Math.abs(delta)} ${p.name}? Stock goes from ${p.stock} to ${next}.`,
+      yes: delta > 0 ? `Add ${delta}` : `Remove ${-delta}`,
+      no: 'Cancel',
+    })
+    if (ok) dispatch({ type: 'ADJUST_STOCK', id: p.id, delta })
+  }
+
   const openCategoryForm = (value) => {
     setNewCategory(value)
     setCategoryErr('')
@@ -251,9 +262,9 @@ export default function Stock() {
                 </td>
                 <td>
                   <div className="qty">
-                    <button disabled={p.stock === 0} onClick={() => dispatch({ type: 'ADJUST_STOCK', id: p.id, delta: -1 })}>−1</button>
-                    <button onClick={() => dispatch({ type: 'ADJUST_STOCK', id: p.id, delta: 1 })}>+1</button>
-                    <button onClick={() => dispatch({ type: 'ADJUST_STOCK', id: p.id, delta: 10 })}>+10</button>
+                    <button disabled={p.stock === 0} onClick={() => adjust(p, -1)}>−1</button>
+                    <button onClick={() => adjust(p, 1)}>+1</button>
+                    <button onClick={() => adjust(p, 10)}>+10</button>
                   </div>
                 </td>
                 {isAdmin && (
