@@ -49,6 +49,33 @@ drop trigger if exists check_role_change on public.profiles;
 create trigger check_role_change before update on public.profiles
   for each row execute function public.check_role_change();
 
+-- Only one admin account: nobody can become admin while another admin exists.
+create or replace function public.check_single_admin()
+returns trigger language plpgsql security definer set search_path = public as $$
+begin
+  if new.role = 'admin' and (tg_op = 'INSERT' or old.role is distinct from 'admin') then
+    -- one at a time, so two requests cannot both pass the check
+    perform pg_advisory_xact_lock(hashtext('vetcare_single_admin'));
+    if exists (select 1 from public.profiles where role = 'admin' and id <> new.id) then
+      raise exception 'There can only be one admin account.';
+    end if;
+  end if;
+  return new;
+end;
+$$;
+
+drop trigger if exists check_single_admin on public.profiles;
+create trigger check_single_admin before insert or update of role on public.profiles
+  for each row execute function public.check_single_admin();
+
+-- lets the Add user form check before creating the account
+create or replace function public.admin_exists()
+returns boolean language sql stable security definer set search_path = public as $$
+  select exists (select 1 from public.profiles where role = 'admin');
+$$;
+revoke all on function public.admin_exists() from public, anon;
+grant execute on function public.admin_exists() to authenticated;
+
 -- Admin-only: is this email already used by any account (confirmed or not)?
 -- The Add user form calls this before creating an account.
 create or replace function public.email_registered(p_email text)

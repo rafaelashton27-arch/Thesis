@@ -68,6 +68,7 @@ const HANDLED_BY_PAGE = new Set(['BOOK', 'PLACE_ORDER', 'SAVE_PRODUCT', 'ADD_USE
 const DEACTIVATED = 'Your account has been deactivated. Please contact the clinic.'
 const EMAIL_TAKEN = 'That email is already registered.'
 const NAME_TAKEN = 'An account with this name already exists.'
+const ONE_ADMIN = 'There can only be one admin account.'
 
 const rpc = async (fn, args) => {
   const { data, error } = await supabase.rpc(fn, args)
@@ -311,6 +312,12 @@ export function StoreProvider({ children }) {
           const { data: nameTaken, error: nameError } = await supabase.rpc('name_registered', { p_name: u.name })
           if (nameTaken) return { error: NAME_TAKEN, field: 'name' }
           if (nameError && !/name_registered|schema cache/i.test(nameError.message)) return { error: nameError.message }
+          // only one admin: check before the account is created, not after (admin_exists, supabase/validations.sql)
+          if (u.role === 'admin') {
+            const { data: hasAdmin, error: adminError } = await supabase.rpc('admin_exists')
+            if (hasAdmin) return { error: ONE_ADMIN, field: 'role' }
+            if (adminError && !/admin_exists|schema cache/i.test(adminError.message)) return { error: adminError.message }
+          }
           const { data: d, error: e } = await createSignupClient().auth.signUp({
             email: u.email,
             password: u.password,
