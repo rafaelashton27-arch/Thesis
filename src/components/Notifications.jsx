@@ -18,6 +18,16 @@ const loadSeen = (userId) => {
   }
 }
 
+// notices built in the browser cannot be deleted in the database, so removed ones are remembered here
+const hiddenKey = (userId) => `vetcare-removed-notices-${userId}`
+const loadHidden = (userId) => {
+  try {
+    return new Set(JSON.parse(localStorage.getItem(hiddenKey(userId)) || '[]'))
+  } catch {
+    return new Set()
+  }
+}
+
 // Bell in the top bar. goTo(kind) opens the page related to a notification.
 export default function Notifications({ goTo }) {
   const { state, dispatch, user } = useStore()
@@ -31,6 +41,17 @@ export default function Notifications({ goTo }) {
       localStorage.setItem(seenKey(user.id), JSON.stringify([...next]))
       return next
     })
+
+  const [hidden, setHidden] = useState(() => loadHidden(user.id))
+
+  const remove = (n) => {
+    if (!n.local) return dispatch({ type: 'REMOVE_NOTIFICATION', id: n.id })
+    setHidden((old) => {
+      const next = new Set([...old, n.id])
+      localStorage.setItem(hiddenKey(user.id), JSON.stringify([...next]))
+      return next
+    })
+  }
 
   const cancels =
     user.role === 'customer'
@@ -55,7 +76,7 @@ export default function Notifications({ goTo }) {
       : []
 
   // the built notices replace the database's cancellation messages, so nothing shows twice
-  const list = [...cancels, ...state.notifications.filter((n) => !(cancels.length && n.title.endsWith(' cancelled')))]
+  const list = [...cancels.filter((c) => !hidden.has(c.id)), ...state.notifications.filter((n) => !(cancels.length && n.title.endsWith(' cancelled')))]
   const unread = list.filter((n) => !n.read).length
   // admins and staff both track stock
   const low = user.role !== 'customer' ? state.products.filter((p) => stockStatus(p) !== 'in') : []
@@ -137,23 +158,33 @@ export default function Notifications({ goTo }) {
             <p className="empty">No notifications yet.</p>
           ) : (
             list.map((n) => (
-              <button
-                type="button"
-                key={n.id}
-                className={`notif-item ${n.read ? '' : 'unread'} ${isCancelled(n) ? 'cancelled' : ''}`}
-                onClick={() => {
-                  if (n.local) markSeen([n.id])
-                  else if (!n.read) dispatch({ type: 'READ_NOTIFICATIONS', id: n.id })
-                  visit(n.kind)
-                }}
-              >
-                <span aria-hidden="true">{isCancelled(n) ? '❌' : isReady(n) ? '🛍️' : ICON[n.kind]}</span>
-                <span>
-                  <strong>{n.title}</strong>
-                  <span>{n.message}</span>
-                  {n.createdAt && <small className="muted">{fmtDateTime(n.createdAt)}</small>}
-                </span>
-              </button>
+              <div className="notif-row" key={n.id}>
+                <button
+                  type="button"
+                  className={`notif-item ${n.read ? '' : 'unread'} ${isCancelled(n) ? 'cancelled' : ''}`}
+                  onClick={() => {
+                    if (n.local) markSeen([n.id])
+                    else if (!n.read) dispatch({ type: 'READ_NOTIFICATIONS', id: n.id })
+                    visit(n.kind)
+                  }}
+                >
+                  <span aria-hidden="true">{isCancelled(n) ? '❌' : isReady(n) ? '🛍️' : ICON[n.kind]}</span>
+                  <span>
+                    <strong>{n.title}</strong>
+                    <span>{n.message}</span>
+                    {n.createdAt && <small className="muted">{fmtDateTime(n.createdAt)}</small>}
+                  </span>
+                </button>
+                <button
+                  type="button"
+                  className="notif-remove"
+                  aria-label={`Remove notification: ${n.title}`}
+                  title="Remove"
+                  onClick={() => remove(n)}
+                >
+                  ×
+                </button>
+              </div>
             ))
           )}
         </div>

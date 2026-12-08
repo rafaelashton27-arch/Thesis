@@ -505,3 +505,9 @@ td .row + .small.muted { margin-top: 6px; }
 .request-note.declined { background: var(--bad-bg); color: var(--bad); }
 td .request-note { max-width: 240px; }
 .request-actions { margin-bottom: 6px; }
+
+/* remove button on each notification */
+.notif-row { position: relative; }
+.notif-row .notif-item { padding-right: 44px; }
+.notif-remove { position: absolute; top: 8px; right: 8px; width: 28px; height: 28px; border: none; border-radius: 50%; background: none; color: var(--muted); font-size: 1.2rem; line-height: 1; cursor: pointer; }
+.notif-remove:hover { background: var(--bad-bg); color: var(--bad); }
