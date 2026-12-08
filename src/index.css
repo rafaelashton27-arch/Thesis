@@ -438,3 +438,7 @@ td .row + .small.muted { margin-top: 6px; }
 .cat-row .row, .cat-edit .row { flex-wrap: nowrap; flex-shrink: 0; }
 .cat-edit input { flex: 1; min-width: 0; }
 .cat-list + .small { margin-bottom: 16px; }
+
+/* ---------- products table search ---------- */
+.page-header .stock-search { width: 220px; max-width: 100%; }
+.page-header .row select { width: auto; }

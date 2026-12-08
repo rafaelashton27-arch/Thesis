@@ -18,6 +18,7 @@ export default function Stock() {
   const [error, setError] = useState('')
   const [onlyLow, setOnlyLow] = useState(false)
   const [category, setCategory] = useState('All')
+  const [search, setSearch] = useState('')
   const [errors, setErrors] = useState({})
   const [busy, setBusy] = useState(false)
   const [newCategory, setNewCategory] = useState(null) // null = categories pop-up closed
@@ -37,8 +38,12 @@ export default function Stock() {
     setErrors((x) => ({ ...x, [k]: '' }))
   }
 
+  const query = search.trim().toLowerCase()
   const rows = state.products.filter(
-    (p) => (!onlyLow || stockStatus(p) !== 'in') && (category === 'All' || p.category === category)
+    (p) =>
+      (!onlyLow || stockStatus(p) !== 'in') &&
+      (category === 'All' || p.category === category) &&
+      p.name.toLowerCase().includes(query)
   )
 
   const save = async (e) => {
@@ -152,6 +157,14 @@ export default function Stock() {
         subtitle="Quantities update immediately when customers order or staff adjust stock."
       >
         <div className="row">
+          <input
+            type="search"
+            className="stock-search"
+            aria-label="Search products"
+            placeholder="Search products..."
+            value={search}
+            onChange={(e) => setSearch(e.target.value)}
+          />
           <select aria-label="Filter by category" value={category} onChange={(e) => setCategory(e.target.value)}>
             <option value="All">All categories</option>
             {categories.map((c) => (
@@ -347,7 +360,7 @@ export default function Stock() {
             {rows.length === 0 && (
               <tr>
                 <td colSpan={isAdmin ? 8 : 7} className="empty">
-                  No products match this filter.
+                  {query ? `No products match "${search.trim()}".` : 'No products match this filter.'}
                 </td>
               </tr>
             )}
