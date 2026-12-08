@@ -27,6 +27,16 @@ export default function Shop({ cart, setCart, goToOrders }) {
     const raw = input.value
     const caret = input.selectionStart
     const value = formatContact(raw)
+
+    // block anything that does not start with 09
+    if (value && value !== '0' && !value.startsWith('09')) {
+      input.value = checkout.contact
+      const pos = Math.max(caret - (raw.length - checkout.contact.length), 0)
+      input.setSelectionRange(pos, pos)
+      setErrors((x) => ({ ...x, contact: 'The number must start with 09.' }))
+      return
+    }
+
     if (caret < raw.length) {
       let digits = raw.slice(0, caret).replace(/\D/g, '').length
       let pos = 0
