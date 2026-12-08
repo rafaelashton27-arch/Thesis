@@ -1,3 +1,4 @@
+import { useState } from 'react'
 import { useStore } from '../store'
 import { useConfirm } from '../components/Confirm'
 import { peso, fmtDateTime } from '../utils'
@@ -7,15 +8,38 @@ export default function MyOrders() {
   const { state, dispatch, user } = useStore()
   const ask = useConfirm()
   const mine = state.orders.filter((o) => o.customerId === user.id)
+  const [search, setSearch] = useState('')
+  // matches the order number, its status, or any item in it
+  const query = search.trim().toLowerCase().replace(/^#/, '')
+  const shown = mine.filter(
+    (o) =>
+      !query ||
+      o.id.toLowerCase().includes(query) ||
+      o.status.toLowerCase().includes(query) ||
+      o.items.some((i) => i.name.toLowerCase().includes(query))
+  )
 
   return (
     <>
-      <PageHeader title="My Orders" subtitle="Track your pet supply orders." />
+      <PageHeader title="My Orders" subtitle="Track your pet supply orders.">
+        {mine.length > 0 && (
+          <input
+            type="search"
+            className="table-search"
+            aria-label="Search my orders"
+            placeholder="Search order, item or status..."
+            value={search}
+            onChange={(e) => setSearch(e.target.value)}
+          />
+        )}
+      </PageHeader>
       {mine.length === 0 ? (
         <Empty>You have not placed any orders yet.</Empty>
+      ) : shown.length === 0 ? (
+        <Empty>No orders match "{search.trim()}".</Empty>
       ) : (
         <div className="stack">
-          {mine.map((o) => (
+          {shown.map((o) => (
             <div className="card" key={o.id}>
               <div className="card-head">
                 <div>
