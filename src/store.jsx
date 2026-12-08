@@ -1,5 +1,6 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react'
 import { supabase, isConfigured, createSignupClient } from './supabaseClient'
+import { CATEGORIES } from './data/seed'
 
 // ---- map database rows (snake_case) to the shapes the pages use (camelCase) ----
 const mapUser = (u) => ({ id: u.id, name: u.name, email: u.email, role: u.role })
@@ -17,6 +18,7 @@ const mapAppointment = (a) => ({
   customerName: a.customer_name,
   petName: a.pet_name,
   petType: a.pet_type,
+  petTypeOther: a.pet_type_other || '',
   service: a.service,
   vet: a.vet,
   date: a.appt_date,
@@ -55,10 +57,10 @@ const mapNotification = (n) => ({
   createdAt: n.created_at,
 })
 
-const EMPTY = { users: [], products: [], appointments: [], orders: [], notifications: [] }
+const EMPTY = { users: [], products: [], appointments: [], orders: [], notifications: [], categories: CATEGORIES, notificationsError: '' }
 
 // Actions whose pages show their own error message (no top banner needed).
-const HANDLED_BY_PAGE = new Set(['BOOK', 'PLACE_ORDER', 'SAVE_PRODUCT', 'ADD_USER'])
+const HANDLED_BY_PAGE = new Set(['BOOK', 'PLACE_ORDER', 'SAVE_PRODUCT', 'ADD_USER', 'ADD_CATEGORY'])
 
 const rpc = async (fn, args) => {
   const { data, error } = await supabase.rpc(fn, args)
@@ -79,12 +81,13 @@ export function StoreProvider({ children }) {
 
   // ---------- load everything the current user is allowed to see ----------
   const refetch = useCallback(async () => {
-    const [p, a, o, u, n] = await Promise.all([
+    const [p, a, o, u, n, c] = await Promise.all([
       supabase.from('products').select('*').order('name'),
       supabase.from('appointments').select('*').order('created_at', { ascending: false }),
       supabase.from('orders').select('*, order_items(*)').order('created_at', { ascending: false }),
       supabase.from('profiles').select('*').order('created_at'),
       supabase.from('notifications').select('*').order('created_at', { ascending: false }).limit(30),
+      supabase.from('categories').select('name').order('created_at'),
     ])
     const err = p.error || a.error || o.error || u.error
     if (err) {
@@ -98,6 +101,9 @@ export function StoreProvider({ children }) {
       users: u.data.map(mapUser),
       // empty until supabase/notifications.sql has been run
       notifications: (n.data || []).map(mapNotification),
+      notificationsError: n.error?.message || '',
+      // built-in list until supabase/validations.sql creates the categories table
+      categories: c.data?.length ? c.data.map((x) => x.name) : CATEGORIES,
     })
   }, [])
 
@@ -169,6 +175,33 @@ export function StoreProvider({ children }) {
     }
   }, [userId, refetch])
 
+  // categories have their own channel, so nothing else breaks if the table is not there yet
+  useEffect(() => {
+    if (!userId) return
+    const channel = supabase
+      .channel('vetcare-categories')
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'categories' }, () => refetch())
+      .subscribe()
+    return () => {
+      supabase.removeChannel(channel)
+    }
+  }, [userId, refetch])
+
+  // backup check every 15 seconds, in case a live notification is missed
+  useEffect(() => {
+    if (!userId) return
+    const id = setInterval(async () => {
+      const { data: rows, error: e } = await supabase
+        .from('notifications')
+        .select('*')
+        .order('created_at', { ascending: false })
+        .limit(30)
+      if (rows) setData((d) => ({ ...d, notifications: rows.map(mapNotification), notificationsError: '' }))
+      else if (e) setData((d) => ({ ...d, notificationsError: e.message }))
+    }, 15000)
+    return () => clearInterval(id)
+  }, [userId])
+
   // own channel, so the rest stays live even if notifications.sql has not been run yet
   useEffect(() => {
     if (!userId) return
@@ -201,6 +234,7 @@ export function StoreProvider({ children }) {
               customer_name: profile.name,
               pet_name: b.petName,
               pet_type: b.petType,
+              ...(b.petType === 'Other' && { pet_type_other: b.petTypeOther }),
               service: b.service,
               vet: b.vet,
               appt_date: b.date,
@@ -243,6 +277,12 @@ export function StoreProvider({ children }) {
             ? await supabase.from('products').update(row).eq('id', p.id)
             : await supabase.from('products').insert(row)
           return e ? { error: e.message } : {}
+        }
+        case 'ADD_CATEGORY': {
+          const { error: e } = await supabase.from('categories').insert({ name: a.name })
+          if (!e) return {}
+          const missing = e.code === '42P01' || e.code === 'PGRST205'
+          return { error: missing ? 'Run supabase/validations.sql in Supabase first.' : e.message }
         }
         case 'DELETE_PRODUCT': {
           const { error: e } = await supabase.from('products').delete().eq('id', a.id)

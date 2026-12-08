@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { useStore } from '../store'
 import { useConfirm } from '../components/Confirm'
-import { fmtDate, fmtTime } from '../utils'
+import { fmtDate, fmtTime, petLabel } from '../utils'
 import { StatusBadge, Empty, PageHeader } from '../components/ui'
 import { nextApptStatuses } from '../validation'
 
@@ -51,7 +51,7 @@ export default function ManageAppointments() {
                   <td>{a.id}</td>
                   <td>{a.customerName}</td>
                   <td>
-                    {a.petName} <span className="muted">({a.petType})</span>
+                    {a.petName} <span className="muted">({petLabel(a)})</span>
                     {a.notes && <div className="small muted">{a.notes}</div>}
                   </td>
                   <td>{a.service}</td>

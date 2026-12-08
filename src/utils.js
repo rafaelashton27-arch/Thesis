@@ -22,6 +22,9 @@ export const fmtTime = (hhmm) => {
   return `${h % 12 || 12}:${m} ${h < 12 ? 'AM' : 'PM'}`
 }
 
+// shows what was typed when the pet type is "Other"
+export const petLabel = (a) => (a.petType === 'Other' && a.petTypeOther ? a.petTypeOther : a.petType)
+
 export const fmtDateTime = (iso) =>
   new Date(iso).toLocaleString('en-PH', { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })
 

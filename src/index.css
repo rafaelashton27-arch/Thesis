@@ -237,3 +237,5 @@ td select { min-width: 160px; }
 .form-modal-head h2 { margin: 0; font-size: 1.15rem; }
 .form-modal-x { background: none; border: none; font-size: 1.5rem; line-height: 1; cursor: pointer; color: var(--muted); }
 .form-modal-actions { display: flex; justify-content: flex-end; gap: 8px; }
+
+.filters { margin-bottom: 12px; }

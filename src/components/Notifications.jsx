@@ -80,7 +80,13 @@ export default function Notifications({ goTo }) {
             </button>
           )}
 
-          {list.length === 0 ? (
+          {state.notificationsError ? (
+            <p className="empty">
+              Notifications are not set up yet. Run supabase/notifications.sql in Supabase.
+              <br />
+              <small>{state.notificationsError}</small>
+            </p>
+          ) : list.length === 0 ? (
             <p className="empty">No notifications yet.</p>
           ) : (
             list.map((n) => (

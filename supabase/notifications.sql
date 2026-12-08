@@ -46,7 +46,10 @@ begin
   elsif new.status <> old.status and new.customer_id is distinct from auth.uid() then
     insert into public.notifications (user_id, kind, title, message)
     values (new.customer_id, 'appointment', 'Appointment ' || lower(new.status),
-      format('Your %s appointment for %s on %s is now %s.', new.service, new.pet_name, v_when, new.status));
+      case when new.status = 'Cancelled'
+        then format('Your %s appointment for %s on %s was cancelled by the clinic.', new.service, new.pet_name, v_when)
+        else format('Your %s appointment for %s on %s is now %s.', new.service, new.pet_name, v_when, new.status)
+      end);
   end if;
   return null;
 end;
@@ -66,7 +69,10 @@ begin
   elsif new.status <> old.status and new.customer_id is distinct from auth.uid() then
     insert into public.notifications (user_id, kind, title, message)
     values (new.customer_id, 'order', 'Order ' || lower(new.status),
-      format('Your order %s is now %s.', new.id, new.status));
+      case when new.status = 'Cancelled'
+        then format('Your order %s was cancelled by the clinic.', new.id)
+        else format('Your order %s is now %s.', new.id, new.status)
+      end);
   end if;
   return null;
 end;

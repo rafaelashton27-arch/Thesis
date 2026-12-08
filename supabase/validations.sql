@@ -1,7 +1,7 @@
 -- =====================================================================
 -- VetCare: validation rules enforced by the database.
 -- Run AFTER schema.sql in Supabase > SQL Editor. Safe to run again.
--- Keep the lists and limits the same as src/data/seed.js and src/validation.js.
+-- Categories are stored in the categories table. Keep the other lists and limits the same as src/data/seed.js and src/validation.js.
 -- Existing rows are not re-checked; rules apply to new changes.
 -- =====================================================================
 
@@ -35,7 +35,61 @@ drop trigger if exists check_role_change on public.profiles;
 create trigger check_role_change before update on public.profiles
   for each row execute function public.check_role_change();
 
+-- ---------- CATEGORIES ------------------------------------------------
+create table if not exists public.categories (
+  name text primary key,
+  created_at timestamptz not null default now()
+);
+
+-- the name check is switched off while filling the list, so this file can be run again
+drop trigger if exists check_category on public.categories;
+
+insert into public.categories (name)
+  select unnest(array['Food', 'Treats', 'Health', 'Grooming', 'Accessories'])
+  union select category from public.products
+on conflict do nothing;
+
+-- everyone logged in can read; only an admin can add
+alter table public.categories enable row level security;
+grant select, insert on public.categories to authenticated;
+drop policy if exists "categories: read" on public.categories;
+create policy "categories: read" on public.categories for select to authenticated using (true);
+drop policy if exists "categories: admin insert" on public.categories;
+create policy "categories: admin insert" on public.categories
+  for insert to authenticated with check (public.app_role() = 'admin');
+
+create or replace function public.check_category()
+returns trigger language plpgsql set search_path = public as $$
+begin
+  new.name := trim(regexp_replace(new.name, '\s+', ' ', 'g'));
+  if char_length(new.name) not between 2 and 30 or new.name !~ '^[[:alpha:]][[:alpha:] &-]*$' then
+    raise exception 'Category must be 2 to 30 letters.';
+  end if;
+  if lower(new.name) = 'all' or exists (select 1 from public.categories c where lower(c.name) = lower(new.name)) then
+    raise exception 'That category already exists.';
+  end if;
+  return new;
+end;
+$$;
+
+drop trigger if exists check_category on public.categories;
+create trigger check_category before insert on public.categories
+  for each row execute function public.check_category();
+
+do $$
+begin
+  if not exists (
+    select 1 from pg_publication_tables
+    where pubname = 'supabase_realtime' and schemaname = 'public' and tablename = 'categories'
+  ) then
+    alter publication supabase_realtime add table public.categories;
+  end if;
+end $$;
+
 -- ---------- APPOINTMENTS ----------------------------------------------
+-- what kind of animal, when the pet type is "Other"
+alter table public.appointments add column if not exists pet_type_other text not null default '';
+
 create or replace function public.check_new_appointment()
 returns trigger language plpgsql security definer set search_path = public as $$
 declare
@@ -54,6 +108,15 @@ begin
   end if;
   if new.pet_type not in ('Dog', 'Cat', 'Bird', 'Rabbit', 'Other') then
     raise exception 'Choose a valid pet type.';
+  end if;
+  if new.pet_type = 'Other' then
+    new.pet_type_other := trim(regexp_replace(new.pet_type_other, '\s+', ' ', 'g'));
+    if char_length(new.pet_type_other) not between 2 and 30
+       or new.pet_type_other !~ '^[[:alpha:]][[:alpha:] -]*$' then
+      raise exception 'Please specify the type of pet (2 to 30 letters).';
+    end if;
+  else
+    new.pet_type_other := '';
   end if;
   if new.service not in ('General Check-up', 'Vaccination', 'Deworming', 'Grooming',
                          'Dental Cleaning', 'Minor Surgery Consult') then
@@ -98,6 +161,11 @@ begin
   if not ((old.status = 'Pending' and new.status in ('Confirmed', 'Cancelled'))
        or (old.status = 'Confirmed' and new.status in ('Completed', 'Cancelled'))) then
     raise exception 'An appointment cannot go from % to %.', old.status, new.status;
+  end if;
+  -- customers can cancel only up to 24 hours before; staff and admin can cancel any time
+  if new.status = 'Cancelled' and public.app_role() = 'customer'
+     and old.appt_date + old.appt_time::time - interval '24 hours' < now() at time zone 'Asia/Manila' then
+    raise exception 'Appointments can only be cancelled at least 24 hours before the schedule. Please contact the clinic.';
   end if;
   if new.status = 'Confirmed' and old.appt_date < v_today then
     raise exception 'A past appointment cannot be confirmed.';
@@ -179,7 +247,7 @@ begin
   if char_length(new.name) not between 2 and 80 then
     raise exception 'Product name must be 2 to 80 characters.';
   end if;
-  if new.category not in ('Food', 'Treats', 'Health', 'Grooming', 'Accessories') then
+  if not exists (select 1 from public.categories c where c.name = new.category) then
     raise exception 'Choose a valid category.';
   end if;
   if new.price > 100000 then raise exception 'Price cannot exceed 100,000.'; end if;

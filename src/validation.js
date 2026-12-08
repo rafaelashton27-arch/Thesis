@@ -1,6 +1,6 @@
 // All input rules in one place. Each function returns an error message, or '' when the value is valid.
 // The database enforces the same rules (supabase/validations.sql). Change both together.
-import { SERVICES, VETS, SLOTS, PET_TYPES, CATEGORIES } from './data/seed'
+import { SERVICES, VETS, SLOTS, PET_TYPES } from './data/seed'
 import { todayISO, dateISO } from './utils'
 
 export const LIMITS = {
@@ -11,6 +11,7 @@ export const LIMITS = {
   petNameMax: 30,
   notesMax: 300,
   bookingDaysAhead: 60,
+  cancelHours: 24,
   addressMin: 10,
   addressMax: 200,
   productNameMax: 80,
@@ -71,9 +72,29 @@ export const dateError = (date) => {
   return ''
 }
 
+// Customers can cancel only while the schedule is at least LIMITS.cancelHours away.
+export const canCustomerCancel = (a, now = new Date()) =>
+  new Date(`${a.date}T${a.time}:00`) - now >= LIMITS.cancelHours * 3600000
+
+const otherPetError = (value) => {
+  const v = clean(value)
+  if (!v) return 'Please specify the type of pet.'
+  if (v.length < 2 || v.length > 30 || !/^\p{L}[\p{L}\p{M} -]*$/u.test(v)) return 'Use 2 to 30 letters, e.g. Hamster.'
+  return ''
+}
+
+export const categoryError = (value, categories) => {
+  const v = clean(value)
+  if (v.length < 2 || v.length > 30 || !/^\p{L}[\p{L}\p{M} &-]*$/u.test(v)) return 'Category must be 2 to 30 letters.'
+  if (v.toLowerCase() === 'all' || categories.some((c) => c.toLowerCase() === v.toLowerCase()))
+    return 'That category already exists.'
+  return ''
+}
+
 export const bookingErrors = (f) => ({
   petName: petNameError(f.petName),
   petType: PET_TYPES.includes(f.petType) ? '' : 'Choose a pet type.',
+  petTypeOther: f.petType === 'Other' ? otherPetError(f.petTypeOther) : '',
   service: SERVICES.some((s) => s.name === f.service) ? '' : 'Choose a service.',
   vet: VETS.includes(f.vet) ? '' : 'Choose a veterinarian.',
   date: dateError(f.date),
@@ -122,7 +143,7 @@ const wholeNumberError = (value, label) => {
   return ''
 }
 
-export const productErrors = (p, products) => {
+export const productErrors = (p, products, categories) => {
   const name = clean(p.name)
   const price = String(p.price ?? '').trim()
   const duplicate = products.some((x) => x.id !== p.id && clean(x.name).toLowerCase() === name.toLowerCase())
@@ -133,7 +154,7 @@ export const productErrors = (p, products) => {
         : duplicate
           ? 'A product with this name already exists.'
           : '',
-    category: CATEGORIES.includes(p.category) ? '' : 'Choose a category.',
+    category: categories.includes(p.category) ? '' : 'Choose a category.',
     price:
       !/^\d+(\.\d{1,2})?$/.test(price) || !(Number(price) > 0)
         ? 'Enter a price above 0, with up to 2 decimals.'
