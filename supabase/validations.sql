@@ -31,7 +31,7 @@ drop trigger if exists tidy_profile on public.profiles;
 create trigger tidy_profile before insert on public.profiles
   for each row execute function public.tidy_profile();
 
--- An admin cannot change their own role or deactivate themselves (so there is always an admin left).
+-- An admin cannot change their own role or deactivate themselves, and an admin account can never be deactivated.
 create or replace function public.check_role_change()
 returns trigger language plpgsql set search_path = public as $$
 begin
@@ -40,6 +40,9 @@ begin
   end if;
   if new.active is distinct from old.active and old.id = auth.uid() then
     raise exception 'You cannot deactivate your own account.';
+  end if;
+  if new.active is false and old.active is true and (old.role = 'admin' or new.role = 'admin') then
+    raise exception 'The admin account cannot be deactivated.';
   end if;
   return new;
 end;
