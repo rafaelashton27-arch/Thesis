@@ -91,9 +91,17 @@ export const normalizeContact = (v) =>
     .replace(/[\s()-]/g, '')
     .replace(/^\+?63(?=9)/, '0')
 
+// Spaces the number as it is typed: 0917 123 4567. Starting with 9 or +63 also becomes 09...
+export const formatContact = (v) => {
+  let d = normalizeContact(v).replace(/\D/g, '')
+  if (d.startsWith('9')) d = '0' + d
+  d = d.slice(0, 11)
+  return [d.slice(0, 4), d.slice(4, 7), d.slice(7)].filter(Boolean).join(' ')
+}
+
 export const contactError = (v) => {
   if (!String(v ?? '').trim()) return 'Enter a contact number.'
-  if (!/^09\d{9}$/.test(normalizeContact(v))) return 'Enter 11 digits starting with 09 (09XXXXXXXXX).'
+  if (!/^09\d{9}$/.test(normalizeContact(v))) return 'Enter 11 digits starting with 09 (09XX XXX XXXX).'
   return ''
 }
 
