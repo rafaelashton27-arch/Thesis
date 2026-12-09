@@ -4,9 +4,9 @@ import { FieldError, PasswordInput } from './ui'
 import Modal from './Modal'
 import { LIMITS, clean, isValid, nameError, emailError, newPasswordError } from '../validation'
 
-export default function Login() {
+export default function Login({ initialMode = 'login', onBack }) {
   const { signIn, signUp, error: storeError, clearError } = useStore()
-  const [mode, setMode] = useState('login')
+  const [mode, setMode] = useState(initialMode)
   const [form, setForm] = useState({ name: '', email: '', password: '', confirm: '' })
   const [errors, setErrors] = useState({})
   const [error, setError] = useState('')
@@ -61,6 +61,11 @@ export default function Login() {
   return (
     <div className="login-wrap">
       <div className="login-card">
+        {onBack && (
+          <button type="button" className="link login-back" onClick={onBack}>
+            ← Back to home
+          </button>
+        )}
         <div className="login-brand">🐾 VetCare</div>
         <p className="muted center">
           Veterinary appointments, pet supplies and live stock in one place.
