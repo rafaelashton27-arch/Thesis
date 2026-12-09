@@ -1,6 +1,7 @@
 import { lazy, Suspense, useEffect, useState } from 'react'
 import { useStore } from './store'
 import Login from './components/Login'
+import Landing from './components/Landing'
 import Modal from './components/Modal'
 import Notifications from './components/Notifications'
 import { useConfirm } from './components/Confirm'
@@ -64,6 +65,7 @@ export default function App() {
   const { user, loading, dataLoading, error, clearError, signOut, isConfigured } = useStore()
   const [page, setPage] = useState(null)
   const [cart, setCart] = useState([])
+  const [auth, setAuth] = useState(null) // null = landing page, 'login' / 'register' = login card
   const ask = useConfirm()
 
   // After a login, reload or role change: reopen the last page this user had open in this tab,
@@ -81,7 +83,13 @@ export default function App() {
 
   if (!isConfigured) return <SetupNeeded />
   if (loading) return <div className="login-wrap"><p className="muted">Loading...</p></div>
-  if (!user) return <Login />
+  if (!user) {
+    return auth ? (
+      <Login initialMode={auth} onBack={() => setAuth(null)} />
+    ) : (
+      <Landing onLogin={() => setAuth('login')} onSignup={() => setAuth('register')} />
+    )
+  }
 
   const logout = async () => {
     const items = cart.reduce((n, i) => n + i.qty, 0)
