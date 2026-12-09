@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { useStore } from '../store'
-import { FieldError, PasswordInput } from './ui'
+import { Brand, FieldError, Paw, PasswordInput } from './ui'
 import Modal from './Modal'
 import { LIMITS, clean, isValid, nameError, emailError, newPasswordError } from '../validation'
 
@@ -59,17 +59,38 @@ export default function Login({ initialMode = 'login', onBack }) {
   }
 
   return (
-    <div className="login-wrap">
+    <div className="auth-page">
+      <aside className="auth-side" aria-hidden="true">
+        <Brand className="on-dark" />
+        <div className="auth-side-text">
+          <h2>
+            Good care for every <em>wag</em>, <em className="coral">purr</em> and chirp.
+          </h2>
+          <ul>
+            <li>Book a vet visit in a few taps</li>
+            <li>Order supplies for pickup or delivery</li>
+            <li>See live stock before you buy</li>
+          </ul>
+        </div>
+        <Paw className="auth-side-paw" />
+        <Paw className="auth-side-paw small" />
+      </aside>
+
+      <main className="auth-main">
       <div className="login-card">
         {onBack && (
           <button type="button" className="link login-back" onClick={onBack}>
             ← Back to home
           </button>
         )}
-        <div className="login-brand">🐾 VetCare</div>
-        <p className="muted center">
-          Veterinary appointments, pet supplies and live stock in one place.
-        </p>
+        <div className="auth-head">
+          <h1>{mode === 'login' ? 'Welcome back' : 'Create your account'}</h1>
+          <p className="muted">
+            {mode === 'login'
+              ? 'Log in to book visits, shop and track your orders.'
+              : 'It takes a minute. New accounts are customer accounts.'}
+          </p>
+        </div>
 
         <div className="tabs">
           <button className={mode === 'login' ? 'active' : ''} onClick={() => switchMode('login')} type="button">
@@ -126,6 +147,7 @@ export default function Login({ initialMode = 'login', onBack }) {
           New accounts are customers. An admin can promote an account to staff or admin.
         </p>
       </div>
+      </main>
     </div>
   )
 }

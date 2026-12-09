@@ -5,7 +5,7 @@ import Landing from './components/Landing'
 import Modal from './components/Modal'
 import Notifications from './components/Notifications'
 import { useConfirm } from './components/Confirm'
-import { NavIcon } from './components/ui'
+import { Brand, NavIcon } from './components/ui'
 import { PageSkeleton } from './components/Skeletons'
 
 // each tab is its own file, downloaded the first time it is opened;
@@ -45,7 +45,7 @@ function SetupNeeded() {
   return (
     <div className="login-wrap">
       <div className="login-card">
-        <div className="login-brand">🐾 VetCare</div>
+        <Brand className="login-brand" />
         <div className="alert bad">Supabase is not connected yet.</div>
         <ol className="small" style={{ paddingLeft: 18, lineHeight: 1.7 }}>
           <li>
@@ -143,7 +143,7 @@ export default function App() {
   return (
     <div className="app">
       <header className="topbar">
-        <div className="brand">🐾 VetCare</div>
+        <Brand />
         <div className="topbar-right">
           <Notifications goTo={openNotification} />
           <span className="user">
