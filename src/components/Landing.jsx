@@ -1,4 +1,5 @@
 import './Landing.css'
+import { Paw } from './ui'
 
 // Public front page, shown before anyone logs in.
 // Borrows only the structure ideas of the STI 360 landing page (sign-in in the nav, a hero with
@@ -51,18 +52,6 @@ function Icon({ name, size = 22 }) {
   return (
     <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
       {ICONS[name]}
-    </svg>
-  )
-}
-
-function Paw({ className }) {
-  return (
-    <svg className={className} viewBox="0 0 64 64" fill="currentColor" aria-hidden="true">
-      <ellipse cx="14" cy="26" rx="6" ry="8" transform="rotate(-20 14 26)" />
-      <ellipse cx="25" cy="14" rx="6" ry="8.5" transform="rotate(-8 25 14)" />
-      <ellipse cx="39" cy="14" rx="6" ry="8.5" transform="rotate(8 39 14)" />
-      <ellipse cx="50" cy="26" rx="6" ry="8" transform="rotate(20 50 26)" />
-      <path d="M32 30c-7 0-15 9-15 17 0 5 4 8 9 7 2.5-.4 4-1.5 6-1.5s3.5 1.1 6 1.5c5 1 9-2 9-7 0-8-8-17-15-17z" />
     </svg>
   )
 }
