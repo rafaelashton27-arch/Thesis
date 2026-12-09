@@ -408,6 +408,11 @@ export function StoreProvider({ children }) {
           }
           return { needsConfirm: !d.session }
         }
+        case 'REMOVE_NOTIFICATION': {
+          const { error: e } = await supabase.from('notifications').delete().eq('id', a.id)
+          if (!e) return {}
+          return { error: e.code === '42501' ? 'Run supabase/notifications.sql again in Supabase, then retry.' : e.message }
+        }
         case 'READ_NOTIFICATIONS': {
           let q = supabase.from('notifications').update({ read: true })
           q = a.id ? q.eq('id', a.id) : q.eq('read', false)
