@@ -509,3 +509,9 @@ td .request-note { max-width: 240px; }
 /* ---------- Login card: link back to the landing page ---------- */
 .login-back { align-self: flex-start; font-size: 0.88rem; text-decoration: none; }
 .login-back:hover { text-decoration: underline; }
+
+/* remove button on each notification */
+.notif-row { position: relative; }
+.notif-row .notif-item { padding-right: 44px; }
+.notif-remove { position: absolute; top: 8px; right: 8px; width: 28px; height: 28px; border: none; border-radius: 50%; background: none; color: var(--muted); font-size: 1.2rem; line-height: 1; cursor: pointer; }
+.notif-remove:hover { background: var(--bad-bg); color: var(--bad); }
