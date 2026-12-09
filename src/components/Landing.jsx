@@ -1,10 +1,11 @@
 import './Landing.css'
 
 // Public front page, shown before anyone logs in.
-// Same layout as the STI 360 landing page (centred hero, feature cards, pills, CTA band, thesis footer),
-// recoloured for a veterinary clinic: teal (care), warm amber (pets) and soft blue.
+// Borrows only the structure ideas of the STI 360 landing page (sign-in in the nav, a hero with
+// highlighted words, tagged feature cards, a services list, a call-to-action band, a thesis footer).
+// The look is VetCare's own: a warm cream background, the app's clinic teal with a coral accent,
+// a friendly rounded serif for headings, a split hero with a live appointment card, and a bento grid.
 
-// 24px line icons (Lucide shapes), drawn in the current text colour
 const ICONS = {
   stethoscope: (
     <>
@@ -38,20 +39,25 @@ const ICONS = {
       <path d="m9 12 2 2 4-4" />
     </>
   ),
+  check: <path d="M20 6 9 17l-5-5" />,
+  arrow: (
+    <>
+      <path d="M5 12h14" /><path d="m12 5 7 7-7 7" />
+    </>
+  ),
 }
 
-function Icon({ name }) {
+function Icon({ name, size = 22 }) {
   return (
-    <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+    <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
       {ICONS[name]}
     </svg>
   )
 }
 
-// filled paw print, used in the logo and as faint decoration behind the hero
-function Paw({ className, style }) {
+function Paw({ className }) {
   return (
-    <svg className={className} style={style} viewBox="0 0 64 64" fill="currentColor" aria-hidden="true">
+    <svg className={className} viewBox="0 0 64 64" fill="currentColor" aria-hidden="true">
       <ellipse cx="14" cy="26" rx="6" ry="8" transform="rotate(-20 14 26)" />
       <ellipse cx="25" cy="14" rx="6" ry="8.5" transform="rotate(-8 25 14)" />
       <ellipse cx="39" cy="14" rx="6" ry="8.5" transform="rotate(8 39 14)" />
@@ -61,148 +67,178 @@ function Paw({ className, style }) {
   )
 }
 
+// the first card is the large one in the bento grid
 const FEATURES = [
   {
     icon: 'stethoscope',
-    title: 'Vet Appointments',
+    title: 'Book a vet appointment',
     text: 'Pick a service, a veterinarian and an open time slot. Booked slots are shown as taken, so no two pets are ever double-booked.',
     tag: 'Pet owners',
   },
   {
     icon: 'bag',
-    title: 'Pet Supplies Shop',
-    text: 'Browse food, treats, health and grooming products by category, with the live stock count shown on every item.',
+    title: 'Pet supplies shop',
+    text: 'Food, treats, health and grooming products, with the live stock count on every item.',
     tag: 'Pet owners',
   },
   {
     icon: 'truck',
-    title: 'Delivery or Pickup',
-    text: 'Choose store pickup or home delivery at checkout, then follow each order from Pending to Ready or Out for Delivery.',
+    title: 'Delivery or pickup',
+    text: 'Choose at checkout, then follow the order until it is ready or out for delivery.',
     tag: 'Orders',
   },
   {
     icon: 'pulse',
-    title: 'Real-Time Stock',
-    text: 'Stock is deducted the moment an order is placed and returned if it is cancelled. Every open screen updates without refreshing.',
+    title: 'Real-time stock',
+    text: 'Deducted the moment an order is placed, returned if it is cancelled. Every screen updates by itself.',
     tag: 'Staff',
   },
   {
     icon: 'bell',
-    title: 'Alerts & Reschedules',
-    text: 'Get notified when an appointment or order changes status, and ask the clinic to move a visit when plans change.',
-    tag: 'Notifications',
+    title: 'Alerts & reschedules',
+    text: 'Notified when a visit or order changes, and ask the clinic to move a visit when plans change.',
+    tag: 'Everyone',
   },
   {
     icon: 'shield',
-    title: 'Clinic Administration',
-    text: 'Manage veterinarians, services and schedules, products and categories, user roles, and watch sales and low-stock alerts.',
+    title: 'Clinic administration',
+    text: 'Veterinarians, services, schedules, products, user roles, sales and low-stock alerts.',
     tag: 'Admin',
   },
 ]
 
-const SERVICES = [
-  ['General Check-up', '#0f8f7e'],
-  ['Vaccination', '#e07a2e'],
-  ['Deworming', '#4a7fd4'],
-  ['Grooming', '#0f8f7e'],
-  ['Dental Cleaning', '#e07a2e'],
-  ['Minor Surgery Consult', '#4a7fd4'],
-]
+const SERVICES = ['General Check-up', 'Vaccination', 'Deworming', 'Grooming', 'Dental Cleaning', 'Minor Surgery Consult']
 
-// faint paws scattered behind the hero: [left, top, size, rotation, opacity]
-const PAWS = [
-  ['8%', '120px', 56, -25, 0.07],
-  ['16%', '330px', 34, 15, 0.06],
-  ['84%', '150px', 46, 20, 0.07],
-  ['90%', '360px', 30, -10, 0.06],
-  ['76%', '470px', 24, 35, 0.05],
-  ['4%', '520px', 28, -40, 0.05],
-]
+// illustration only: what a customer's booking looks like inside the app
+function HeroArt() {
+  return (
+    <div className="vc-art" aria-hidden="true">
+      <div className="vc-blob" />
+      <div className="vc-appt">
+        <div className="vc-appt-top">
+          <span className="vc-pet">🐶</span>
+          <div>
+            <div className="vc-appt-pet">Max</div>
+            <div className="vc-appt-sub">Golden Retriever · 3 yrs</div>
+          </div>
+          <span className="vc-status">Confirmed</span>
+        </div>
+        <div className="vc-appt-rows">
+          <div><span>Service</span><strong>Vaccination</strong></div>
+          <div><span>Veterinarian</span><strong>Dr. Santos</strong></div>
+          <div><span>When</span><strong>Fri · 10:00 AM</strong></div>
+        </div>
+      </div>
+      <div className="vc-float vc-float-order">
+        <span className="vc-float-icon"><Icon name="truck" size={16} /></span>
+        <div><strong>Order out for delivery</strong><span>Puppy Kibble 3kg × 2</span></div>
+      </div>
+      <div className="vc-float vc-float-stock">
+        <span className="vc-dot" /> Stock updated live
+      </div>
+    </div>
+  )
+}
 
 export default function Landing({ onLogin, onSignup }) {
   return (
-    <div className="lp-page">
-      <nav className="lp-nav">
-        <div className="lp-nav-brand">
-          <Paw className="lp-nav-paw" />
-          <div>
-            <div className="lp-nav-logo">Vet<span>Care</span></div>
-            <div className="lp-nav-logo-sub">Veterinary Clinic &amp; Pet Shop</div>
-          </div>
+    <div className="vc-page">
+      <nav className="vc-nav">
+        <div className="vc-brand">
+          <span className="vc-brand-badge"><Paw className="vc-brand-paw" /></span>
+          VetCare
         </div>
-        <div className="lp-nav-right">
-          <button className="lp-nav-link" onClick={onSignup}>Sign Up</button>
-          <button className="lp-nav-cta" onClick={onLogin}>Log In</button>
+        <div className="vc-nav-links">
+          <a href="#features">Features</a>
+          <a href="#services">Services</a>
+        </div>
+        <div className="vc-nav-right">
+          <button className="vc-link" onClick={onLogin}>Log in</button>
+          <button className="vc-btn vc-btn-dark" onClick={onSignup}>Sign up</button>
         </div>
       </nav>
 
-      <section className="lp-hero">
-        {PAWS.map(([left, top, size, rot, op]) => (
-          <Paw key={left + top} className="lp-hero-paw" style={{ left, top, width: size, height: size, opacity: op, transform: `rotate(${rot}deg)` }} />
-        ))}
-        <h1 className="lp-hero-title">
-          One clinic for <span className="teal">happier,</span> <span className="amber">healthier pets</span>
-        </h1>
-        <p className="lp-hero-sub">
-          VetCare brings veterinary appointment booking, pet supplies ordering with delivery or pickup, and
-          real-time stock checking into one connected online system.
-        </p>
-        <div className="lp-hero-actions">
-          <button className="lp-btn-primary" onClick={onSignup}>Create a free account</button>
-          <button className="lp-btn-secondary" onClick={onLogin}>I already have an account</button>
+      <section className="vc-hero">
+        <div className="vc-hero-text">
+          <span className="vc-kicker"><Paw className="vc-kicker-paw" /> Veterinary clinic &amp; pet shop</span>
+          <h1>
+            Good care for every <em>wag</em>, <em className="coral">purr</em> and chirp.
+          </h1>
+          <p>
+            Book a visit with our veterinarians, order pet supplies for delivery or pickup, and see what is in
+            stock right now, all from one account.
+          </p>
+          <div className="vc-hero-actions">
+            <button className="vc-btn vc-btn-primary" onClick={onSignup}>
+              Book your first visit <Icon name="arrow" size={18} />
+            </button>
+            <button className="vc-btn vc-btn-ghost" onClick={onLogin}>Log in</button>
+          </div>
+          <ul className="vc-hero-points">
+            <li><Icon name="check" size={16} /> No double booking</li>
+            <li><Icon name="check" size={16} /> Pickup or delivery</li>
+            <li><Icon name="check" size={16} /> Live stock</li>
+          </ul>
         </div>
+        <HeroArt />
       </section>
 
-      <section className="lp-features">
-        <div className="lp-features-label">What&apos;s inside</div>
-        <h2 className="lp-features-title">Everything your pet needs, in one place</h2>
-        <div className="lp-cards">
-          {FEATURES.map((f) => (
-            <div key={f.title} className="lp-card">
-              <div className="lp-card-icon"><Icon name={f.icon} /></div>
-              <div className="lp-card-title">{f.title}</div>
-              <p className="lp-card-desc">{f.text}</p>
-              <span className="lp-card-tag">{f.tag}</span>
-            </div>
+      <section id="features" className="vc-section">
+        <div className="vc-section-head">
+          <span className="vc-eyebrow">What VetCare does</span>
+          <h2>One system for the clinic, the shop and the stock room</h2>
+        </div>
+        <div className="vc-bento">
+          {FEATURES.map((f, i) => (
+            <article key={f.title} className={`vc-tile ${i === 0 ? 'vc-tile-big' : ''}`}>
+              <span className="vc-tile-icon"><Icon name={f.icon} /></span>
+              <h3>{f.title}</h3>
+              <p>{f.text}</p>
+              <span className="vc-tag">{f.tag}</span>
+              {i === 0 && <Paw className="vc-tile-paw" />}
+            </article>
           ))}
         </div>
       </section>
 
-      <section className="lp-roles">
-        <h2 className="lp-roles-title">Clinic services you can book online</h2>
-        <div className="lp-roles-grid">
-          {SERVICES.map(([name, color]) => (
-            <div key={name} className="lp-role-pill">
-              <span className="lp-role-pill-dot" style={{ background: color }} />
-              {name}
-            </div>
-          ))}
-        </div>
-      </section>
-
-      <section className="lp-cta">
-        <div className="lp-cta-inner">
-          <Paw className="lp-cta-paw" />
-          <h2 className="lp-cta-title">Ready to book your pet&apos;s next visit?</h2>
-          <p className="lp-cta-sub">Sign up in under a minute. New accounts are free customer accounts.</p>
-          <button className="lp-cta-btn" onClick={onSignup}>Get started</button>
-        </div>
-      </section>
-
-      <footer className="lp-footer">
-        <div className="lp-footer-main">
+      <section id="services" className="vc-section">
+        <div className="vc-services">
           <div>
-            <div className="lp-footer-logo">Vet<span>Care</span></div>
-            <div className="lp-footer-tagline">Veterinary Clinic &amp; Pet Shop · Integrated Online System</div>
+            <span className="vc-eyebrow light">Clinic services</span>
+            <h2>Book any of these online</h2>
+            <p>Choose a service, then pick a veterinarian and a time that suits you.</p>
           </div>
-          <div className="lp-footer-thesis">
-            <strong>Thesis Project</strong>
-            VetCare: An Integrated Online System for Veterinary Appointment Booking, Pet Supplies Ordering with
-            Delivery or Pickup Option, and Real-Time Stock Checking
-          </div>
+          <ul className="vc-service-list">
+            {SERVICES.map((s) => (
+              <li key={s}><span><Icon name="check" size={14} /></span>{s}</li>
+            ))}
+          </ul>
         </div>
-        <div className="lp-footer-divider" />
-        <div className="lp-footer-copy">© 2026 VetCare · Integrated Online System</div>
+      </section>
+
+      <section className="vc-section">
+        <div className="vc-cta">
+          <div>
+            <h2>Your pet&apos;s next visit is a minute away.</h2>
+            <p>Create a free customer account and book today.</p>
+          </div>
+          <button className="vc-btn vc-btn-light" onClick={onSignup}>
+            Get started <Icon name="arrow" size={18} />
+          </button>
+          <Paw className="vc-cta-paw" />
+        </div>
+      </section>
+
+      <footer className="vc-footer">
+        <div className="vc-brand small">
+          <span className="vc-brand-badge"><Paw className="vc-brand-paw" /></span>
+          VetCare
+        </div>
+        <p className="vc-footer-thesis">
+          <strong>Thesis project</strong> · VetCare: An Integrated Online System for Veterinary Appointment
+          Booking, Pet Supplies Ordering with Delivery or Pickup Option, and Real-Time Stock Checking
+        </p>
+        <span className="vc-footer-copy">© 2026 VetCare</span>
       </footer>
     </div>
   )
