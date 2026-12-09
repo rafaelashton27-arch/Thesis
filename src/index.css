@@ -506,6 +506,10 @@ td .row + .small.muted { margin-top: 6px; }
 td .request-note { max-width: 240px; }
 .request-actions { margin-bottom: 6px; }
 
+/* ---------- Login card: link back to the landing page ---------- */
+.login-back { align-self: flex-start; font-size: 0.88rem; text-decoration: none; }
+.login-back:hover { text-decoration: underline; }
+
 /* remove button on each notification */
 .notif-row { position: relative; }
 .notif-row .notif-item { padding-right: 44px; }
