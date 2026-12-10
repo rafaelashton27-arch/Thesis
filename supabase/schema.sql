@@ -163,19 +163,6 @@ create policy "order_items: read" on public.order_items
       and (o.customer_id = auth.uid() or public.app_role() in ('admin', 'staff'))
   ));
 
--- ---------- TABLE PERMISSIONS ------------------------------------------
--- Newer Supabase projects do not give logged-in users access to new tables
--- automatically. These grants open the doors; the policies above still decide
--- which ROWS each person may see or change.
-
-grant usage on schema public to authenticated;
-grant select on public.profiles, public.products, public.appointments,
-                public.orders, public.order_items to authenticated;
-grant update on public.profiles to authenticated;
-grant insert on public.appointments to authenticated;
-grant insert, update, delete on public.products to authenticated;
-grant execute on function public.app_role() to authenticated;
-
 -- ---------- FUNCTIONS (the "backend logic") -----------------------------
 
 -- Place an order. Prices come from the database, stock is checked and deducted

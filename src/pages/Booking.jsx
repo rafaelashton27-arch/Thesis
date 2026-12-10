@@ -1,106 +1,150 @@
 import { useEffect, useState } from 'react'
-import { supabase } from '../supabaseClient'
 import { useStore } from '../store'
-import { SERVICES, SLOTS, PET_TYPES } from '../data/seed'
-import { todayISO, fmtDate, peso } from '../utils'
-import { StatusBadge, Empty, PageHeader } from '../components/ui'
-import VetCard from '../components/VetCard'
+import { useConfirm } from '../components/Confirm'
+import { PET_TYPES, CANCEL_HOURS_BEFORE } from '../data/seed'
+import { todayISO, dateISO, fmtDate, fmtTime, fmtDateTime, peso } from '../utils'
+import { StatusBadge, Empty, PageHeader, FieldError } from '../components/ui'
+import Modal from '../components/Modal'
+import RescheduleModal from '../components/Reschedule'
+import { supabase } from '../supabaseClient'
+import { LIMITS, clean, isValid, bookingErrors, slotPassed, canCustomerCancel, cancelDeadline, apptStarted } from '../validation'
 
 export default function Booking() {
-  const { state, dispatch } = useStore()
-  const vets = state.vets.filter((v) => v.active)
-
-  const [form, setForm] = useState({
+  const { state, dispatch, user, slotsVersion } = useStore()
+  // the admin manages these on the Appointments page
+  const services = state.services
+  // resigned veterinarians cannot be booked
+  const vets = state.vets.filter((v) => !v.resigned).map((v) => v.name)
+  const timeSlots = state.slots.map((s) => s.time)
+  const ask = useConfirm()
+  const [form, setForm] = useState(() => ({
     petName: '',
     petType: PET_TYPES[0],
-    service: SERVICES[0].name,
-    vet: '',
+    petTypeOther: '',
+    service: state.services[0]?.name || '',
+    vet: state.vets.find((v) => !v.resigned)?.name || '',
     date: todayISO(),
     time: '',
     notes: '',
-  })
-  const [msg, setMsg] = useState(null)
-  const [busy, setBusy] = useState(false)
-  const [taken, setTaken] = useState([])
-
-  // The vet who is selected (the first active vet until the customer picks one).
-  const vet = vets.some((v) => v.name === form.vet) ? form.vet : vets[0]?.name || ''
-
-  const set = (k, v) => setForm((f) => ({ ...f, [k]: v, ...(k === 'date' || k === 'vet' ? { time: '' } : {}) }))
-
-  // Ask the database which slots are booked for this vet and date (by anyone).
-  // Re-runs whenever appointments change, so slots update live.
+  }))
+  // if the admin renames or removes the chosen service, vet or time while this form is open, fall back
   useEffect(() => {
-    if (!vet || !form.date) return
+    setForm((f) => ({
+      ...f,
+      service: services.some((s) => s.name === f.service) ? f.service : services[0]?.name || '',
+      vet: vets.includes(f.vet) ? f.vet : vets[0] || '',
+      time: timeSlots.includes(f.time) ? f.time : '',
+    }))
+  }, [services.map((s) => s.name).join('|'), vets.join('|'), timeSlots.join('|')])
+  const [msg, setMsg] = useState(null)
+
+  const [errors, setErrors] = useState({})
+  const [busy, setBusy] = useState(false)
+  const [apptSearch, setApptSearch] = useState('')
+  const [moving, setMoving] = useState(null) // the appointment being rescheduled
+  const [slots, setSlots] = useState({ key: '', times: [] }) // times taken by any customer
+  const [tick, setTick] = useState(0)
+  const slotKey = `${form.vet}|${form.date}`
+  const booked = slots.key === slotKey ? slots.times : []
+
+  // backup refresh every 10 seconds, in case a live signal is missed
+  useEffect(() => {
+    const id = setInterval(() => setTick((n) => n + 1), 10000)
+    return () => clearInterval(id)
+  }, [])
+
+  const set = (k, v) => {
+    setForm((f) => ({ ...f, [k]: v, ...(k === 'date' || k === 'vet' ? { time: '' } : {}) }))
+    setErrors((x) => ({ ...x, [k]: '' }))
+  }
+
+  useEffect(() => {
     let active = true
-    supabase.rpc('taken_slots', { p_vet: vet, p_date: form.date }).then(({ data, error }) => {
-      if (active) setTaken(error || !data ? [] : data)
+    if (!form.date) return
+    supabase.rpc('booked_slots', { p_vet: form.vet, p_date: form.date }).then(({ data }) => {
+      if (active && data) setSlots({ key: `${form.vet}|${form.date}`, times: data })
     })
     return () => {
       active = false
     }
-  }, [vet, form.date, state.appointments])
+  }, [form.vet, form.date, state.appointments, slotsVersion, tick])
 
   const isTaken = (time) =>
-    taken.includes(time) ||
+    booked.includes(time) ||
     state.appointments.some(
-      (a) => a.date === form.date && a.time === time && a.vet === vet && a.status !== 'Cancelled'
+      (a) => a.date === form.date && a.time === time && a.vet === form.vet && a.status !== 'Cancelled'
     )
 
-  const price = SERVICES.find((s) => s.name === form.service)?.price
+  // someone else booked the time the customer had selected
+  useEffect(() => {
+    if (busy || !form.time || !booked.includes(form.time)) return
+    setMsg({ type: 'bad', text: `${fmtTime(form.time)} was just booked. Please pick another time.` })
+    setForm((f) => ({ ...f, time: '' }))
+  }, [booked, form.time, busy])
+
+  const price = services.find((s) => s.name === form.service)?.price
 
   const submit = async (e) => {
     e.preventDefault()
+    if (busy) return
     setMsg(null)
-    if (!vet) return setMsg({ type: 'bad', text: 'No veterinarian is available right now.' })
-    if (!form.petName.trim()) return setMsg({ type: 'bad', text: "Please enter your pet's name." })
-    if (!form.time) return setMsg({ type: 'bad', text: 'Please choose a time slot.' })
-    if (form.date < todayISO()) return setMsg({ type: 'bad', text: 'Please choose today or a future date.' })
-    if (isTaken(form.time)) return setMsg({ type: 'bad', text: 'That slot is taken. Pick another time.' })
+    const found = bookingErrors(form, { services, vets, slots: timeSlots })
+    if (!found.time && isTaken(form.time)) found.time = 'That slot was just taken. Pick another time.'
+    setErrors(found)
+    if (!isValid(found)) return
+    const ok = await ask({
+      message: `Book ${form.service} for ${clean(form.petName)} with ${form.vet} on ${fmtDate(form.date)} at ${fmtTime(form.time)}?`,
+      yes: 'Book appointment',
+      no: 'Go back',
+    })
+    if (!ok) return
 
     setBusy(true)
+
     const res = await dispatch({
       type: 'BOOK',
       appointment: {
-        petName: form.petName.trim(),
+        petName: clean(form.petName),
         petType: form.petType,
+        petTypeOther: form.petType === 'Other' ? clean(form.petTypeOther) : '',
         service: form.service,
-        vet,
+        vet: form.vet,
         date: form.date,
         time: form.time,
-        notes: form.notes.trim(),
+        notes: clean(form.notes),
       },
     })
     setBusy(false)
     if (res.error) return setMsg({ type: 'bad', text: res.error })
     setMsg({ type: 'ok', text: `Appointment ${res.id} submitted. Clinic staff will confirm it shortly.` })
-    setForm((f) => ({ ...f, petName: '', notes: '', time: '' }))
+    setForm((f) => ({ ...f, petName: '', petTypeOther: '', notes: '', time: '' }))
   }
 
-  const mine = state.appointments.filter((a) => a.customerId === state.currentUserId)
+  const mine = state.appointments.filter((a) => a.customerId === user.id)
+  // matches the pet, service, vet, status or appointment number
+  const query = apptSearch.trim().toLowerCase()
+  const shownAppts = mine.filter(
+    (a) => !query || [a.id, a.petName, a.service, a.vet, a.status].some((v) => (v || '').toLowerCase().includes(query))
+  )
 
   return (
     <>
-      <PageHeader title="Book a Vet Appointment" subtitle="Choose your veterinarian, a service and an open time slot." />
-
-      <h2>1. Choose your veterinarian</h2>
-      {vets.length === 0 ? (
-        <Empty>No veterinarians are available right now.</Empty>
-      ) : (
-        <div className="vets">
-          {vets.map((v) => (
-            <VetCard key={v.id} vet={v} selected={v.name === vet} onSelect={() => set('vet', v.name)} />
-          ))}
-        </div>
-      )}
+      <PageHeader
+        title="Book a Vet Appointment"
+        subtitle={`Pick a service, a veterinarian and an open time slot. You can cancel up to ${CANCEL_HOURS_BEFORE} hours before your appointment, or ask the clinic to reschedule it.`}
+      />
 
       <div className="grid two">
-        <form className="card form" onSubmit={submit}>
-          <h2>2. Appointment details {vet && <span className="muted small">with {vet}</span>}</h2>
+        <form className="card form" onSubmit={submit} noValidate>
           <div className="row">
             <label>
               Pet name
-              <input value={form.petName} onChange={(e) => set('petName', e.target.value)} />
+              <input
+                value={form.petName}
+                maxLength={LIMITS.petNameMax}
+                onChange={(e) => set('petName', e.target.value)}
+              />
+              <FieldError>{errors.petName}</FieldError>
             </label>
             <label>
               Pet type
@@ -112,85 +156,209 @@ export default function Booking() {
             </label>
           </div>
 
+          {form.petType === 'Other' && (
+            <label>
+              Specify pet type
+              <input
+                autoFocus
+                placeholder="e.g. Hamster, Turtle"
+                value={form.petTypeOther}
+                maxLength={LIMITS.petTypeOtherMax}
+                onChange={(e) => set('petTypeOther', e.target.value)}
+              />
+              <FieldError>{errors.petTypeOther}</FieldError>
+            </label>
+          )}
+
           <label>
             Service
             <select value={form.service} onChange={(e) => set('service', e.target.value)}>
-              {SERVICES.map((s) => (
+              {services.map((s) => (
                 <option key={s.name}>{s.name}</option>
               ))}
             </select>
             <span className="muted small">Estimated fee: {peso(price)}</span>
           </label>
 
-          <label>
-            Date
-            <input type="date" min={todayISO()} value={form.date} onChange={(e) => set('date', e.target.value)} />
-          </label>
+          <div className="row">
+            <label>
+              Veterinarian
+              <select value={form.vet} onChange={(e) => set('vet', e.target.value)}>
+                {vets.map((v) => (
+                  <option key={v}>{v}</option>
+                ))}
+              </select>
+            </label>
+            <label>
+              Date
+              <input
+                type="date"
+                min={todayISO()}
+                max={dateISO(LIMITS.bookingDaysAhead)}
+                value={form.date}
+                onChange={(e) => set('date', e.target.value)}
+              />
+              <FieldError>{errors.date}</FieldError>
+            </label>
+          </div>
 
           <div>
             <div className="label-text">Time slot</div>
             <div className="slots">
-              {SLOTS.map((t) => {
-                const isBooked = isTaken(t)
+              {timeSlots.map((t) => {
+                const taken = isTaken(t)
+                const passed = form.date ? slotPassed(form.date, t) : false
                 return (
                   <button
                     type="button"
                     key={t}
-                    disabled={isBooked}
+                    disabled={taken || passed}
                     className={`slot ${form.time === t ? 'selected' : ''}`}
                     onClick={() => set('time', t)}
                   >
-                    {t}
-                    {isBooked && <small>booked</small>}
+                    {fmtTime(t)}
+                    {taken ? <small>booked</small> : passed && <small>passed</small>}
                   </button>
                 )
               })}
             </div>
+            <FieldError>{errors.time}</FieldError>
           </div>
 
           <label>
             Notes (optional)
-            <textarea rows={2} value={form.notes} onChange={(e) => set('notes', e.target.value)} />
+            <textarea
+              rows={2}
+              value={form.notes}
+              maxLength={LIMITS.notesMax}
+              onChange={(e) => set('notes', e.target.value)}
+            />
+            <span className="muted small">
+              {form.notes.length}/{LIMITS.notesMax}
+            </span>
+            <FieldError>{errors.notes}</FieldError>
           </label>
 
-          {msg && <div className={`alert ${msg.type}`}>{msg.text}</div>}
+          {msg && (
+            <Modal type={msg.type} onClose={() => setMsg(null)}>
+              {msg.text}
+            </Modal>
+          )}
           <button className="btn primary" type="submit" disabled={busy}>
             {busy ? 'Booking...' : 'Book appointment'}
           </button>
         </form>
 
+        {/* outside the booking form: the pop-up has a form of its own */}
+        {moving && (
+          <RescheduleModal
+            appt={moving}
+            request
+            onClose={() => setMoving(null)}
+            onDone={(text) => {
+              setMoving(null)
+              setMsg({ type: 'ok', text })
+            }}
+          />
+        )}
+
         <div className="card">
-          <h2>My appointments</h2>
+          <div className="card-head">
+            <h2>My appointments</h2>
+            {mine.length > 0 && (
+              <input
+                type="search"
+                className="card-search"
+                aria-label="Search my appointments"
+                placeholder="Search pet, service or vet..."
+                value={apptSearch}
+                onChange={(e) => setApptSearch(e.target.value)}
+              />
+            )}
+          </div>
           {mine.length === 0 ? (
             <Empty>No appointments yet.</Empty>
+          ) : shownAppts.length === 0 ? (
+            <Empty>No appointments match "{apptSearch.trim()}".</Empty>
           ) : (
             <div className="list">
-              {mine.map((a) => (
+              {shownAppts.map((a) => {
+                // newest reschedule request for this appointment, if any
+                const req = state.requests.find((r) => r.appointmentId === a.id)
+                const open = (a.status === 'Pending' || a.status === 'Confirmed') && !apptStarted(a)
+                return (
                 <div className="list-item" key={a.id}>
                   <div>
                     <strong>
-                      {a.petName} <span className="muted">({a.petType})</span>
+                      {a.petName} <span className="muted">({a.petTypeOther || a.petType})</span>
                     </strong>
                     <div className="small">
                       {a.service} · {a.vet}
                     </div>
                     <div className="small muted">
-                      {fmtDate(a.date)} at {a.time} · #{a.id}
+                      {fmtDate(a.date)} at {fmtTime(a.time)} · #{a.id}
                     </div>
+                    {open && req?.status === 'Pending' && (
+                      <div className="request-note">
+                        Reschedule requested: {fmtDate(req.date)} at {fmtTime(req.time)} with {req.vet}. Waiting for the clinic.
+                      </div>
+                    )}
+                    {open && req?.status === 'Declined' && (
+                      <div className="request-note declined">
+                        Your last reschedule request was declined.{req.staffNote && ` Note: ${req.staffNote}`}
+                      </div>
+                    )}
                   </div>
                   <div className="right">
                     <StatusBadge status={a.status} />
-                    {(a.status === 'Pending' || a.status === 'Confirmed') && (
+                    {a.status === 'Cancelled' && (a.cancelledBy === 'staff' || a.cancelledBy === 'admin') && (
+                      <div className="small muted">by the clinic</div>
+                    )}
+                    {(a.status === 'Pending' || a.status === 'Confirmed') && !canCustomerCancel(a) && (
+                      <div
+                        className="small muted"
+                        title={`Cancelling closes ${CANCEL_HOURS_BEFORE} hours before the schedule`}
+                      >
+                        Cancellation closed
+                      </div>
+                    )}
+                    {open &&
+                      (req?.status === 'Pending' ? (
+                        <button
+                          className="btn small"
+                          onClick={async () =>
+                            (await ask({
+                              message: `Withdraw your request to move the appointment for ${a.petName}? It stays on ${fmtDate(a.date)} at ${fmtTime(a.time)}.`,
+                              yes: 'Withdraw request',
+                              no: 'Keep it',
+                            })) && dispatch({ type: 'WITHDRAW_RESCHEDULE', id: req.id })
+                          }
+                        >
+                          Withdraw request
+                        </button>
+                      ) : (
+                        <button className="btn small" onClick={() => setMoving(a)}>
+                          Request reschedule
+                        </button>
+                      ))}
+                    {canCustomerCancel(a) && (
                       <button
                         className="btn small danger"
-                        onClick={() => dispatch({ type: 'SET_APPT_STATUS', id: a.id, status: 'Cancelled' })}
+                        onClick={async () =>
+                          (await ask({
+                            message: `Cancel the appointment for ${a.petName}? You can cancel until ${fmtDateTime(cancelDeadline(a))}.`,
+                            yes: 'Yes, cancel',
+                            no: 'No, keep it',
+                          })) && dispatch({ type: 'SET_APPT_STATUS', id: a.id, status: 'Cancelled' })
+                        }
                       >
                         Cancel
                       </button>
                     )}
                   </div>
                 </div>
-              ))}
+                )
+              })}
             </div>
           )}
         </div>
