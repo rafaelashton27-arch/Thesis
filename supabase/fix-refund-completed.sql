@@ -12,6 +12,7 @@ declare
   o public.orders;
 begin
   if auth.uid() is null then raise exception 'Please log in first.'; end if;
+  if not public.is_active() then raise exception 'Your account has been deactivated.'; end if;
   if coalesce(length(trim(p_reason)), 0) < 5 then
     raise exception 'Please explain the reason for the refund.';
   end if;

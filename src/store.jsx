@@ -52,6 +52,35 @@ const mapOrder = (o) => ({
   })),
 })
 
+const mapFeedback = (f) => ({
+  id: f.id,
+  orderId: f.order_id,
+  customerId: f.customer_id,
+  rating: f.rating,
+  comment: f.comment || '',
+  createdAt: f.created_at,
+})
+const mapRefund = (r) => ({
+  id: r.id,
+  orderId: r.order_id,
+  customerId: r.customer_id,
+  customerName: r.customer_name,
+  reason: r.reason,
+  amount: Number(r.amount),
+  status: r.status,
+  staffNote: r.staff_note || '',
+  createdAt: r.created_at,
+  resolvedAt: r.resolved_at,
+})
+// specialty and bio come from supabase/migration-2-vets-feedback-refunds.sql; blank until it has been run
+const mapVet = (v) => ({
+  id: v.id,
+  name: v.name,
+  resigned: !!v.resigned_at,
+  specialty: v.specialty || '',
+  bio: v.bio || '',
+})
+
 const mapNotification = (n) => ({
   id: n.id,
   kind: n.kind,
@@ -76,11 +105,14 @@ const EMPTY = {
   services: FALLBACK_SERVICES,
   slots: FALLBACK_SLOTS,
   requests: [],
+  feedback: [],
+  refunds: [],
 }
 
 // Actions whose pages show their own error message (no top banner needed).
 const HANDLED_BY_PAGE = new Set(['BOOK', 'PLACE_ORDER', 'SAVE_PRODUCT', 'ADD_USER', 'ADD_CATEGORY', 'RENAME_CATEGORY', 'DELETE_CATEGORY',
-  'SAVE_VET', 'DELETE_VET', 'RESIGN_VET', 'REHIRE_VET', 'RESCHEDULE_APPT', 'REQUEST_RESCHEDULE', 'DECIDE_RESCHEDULE', 'SAVE_SERVICE', 'DELETE_SERVICE', 'SAVE_SLOT', 'DELETE_SLOT'])
+  'SAVE_VET', 'DELETE_VET', 'RESIGN_VET', 'REHIRE_VET', 'RESCHEDULE_APPT', 'REQUEST_RESCHEDULE', 'DECIDE_RESCHEDULE', 'SAVE_SERVICE', 'DELETE_SERVICE', 'SAVE_SLOT', 'DELETE_SLOT',
+  'SUBMIT_FEEDBACK', 'REQUEST_REFUND', 'RESOLVE_REFUND'])
 
 const DEACTIVATED = 'Your account has been deactivated. Please contact the clinic.'
 const EMAIL_TAKEN = 'That email is already registered.'
@@ -108,18 +140,22 @@ export function StoreProvider({ children }) {
 
   // ---------- load everything the current user is allowed to see ----------
   const refetch = useCallback(async () => {
-    const [p, a, o, u, n, c, v, s, t, rq] = await Promise.all([
+    const [p, a, o, u, n, c, v, s, t, rq, fb, rf] = await Promise.all([
       supabase.from('products').select('*').order('name'),
       supabase.from('appointments').select('*').order('created_at', { ascending: false }),
       supabase.from('orders').select('*, order_items(*)').order('created_at', { ascending: false }),
       supabase.from('profiles').select('*').order('created_at'),
       supabase.from('notifications').select('*').order('created_at', { ascending: false }).limit(30),
       supabase.from('categories').select('name').order('name'),
-      supabase.from('vets').select('id, name, resigned_at').order('name'),
+      supabase.from('vets').select('*').order('name'),
       supabase.from('services').select('id, name, price').order('name'),
       supabase.from('time_slots').select('id, slot_time').order('slot_time'),
       supabase.from('reschedule_requests').select('*').order('created_at', { ascending: false }),
+      supabase.from('order_feedback').select('*').order('created_at', { ascending: false }),
+      supabase.from('refund_requests').select('*').order('created_at', { ascending: false }),
     ])
+    if (fb.error || rf.error)
+      console.warn('Feedback / refunds not loaded (run supabase/migration-2-vets-feedback-refunds.sql):', (fb.error || rf.error).message)
     if (n.error) console.warn('Notifications not loaded (run supabase/notifications.sql):', n.error.message)
     const err = p.error || a.error || o.error || u.error
     if (err) {
@@ -135,7 +171,7 @@ export function StoreProvider({ children }) {
       notifications: (n.data || []).map(mapNotification),
       // fixed list until supabase/updates.sql has been run
       categories: c.data?.length ? c.data.map((x) => x.name) : CATEGORIES,
-      vets: v.data?.length ? v.data.map((x) => ({ id: x.id, name: x.name, resigned: !!x.resigned_at })) : FALLBACK_VETS,
+      vets: v.data?.length ? v.data.map(mapVet) : FALLBACK_VETS,
       services: s.data?.length ? s.data.map((x) => ({ ...x, price: Number(x.price) })) : FALLBACK_SERVICES,
       slots: t.data?.length ? t.data.map((x) => ({ id: x.id, time: x.slot_time })) : FALLBACK_SLOTS,
       // reschedule requests, newest first (customers see only their own)
@@ -150,6 +186,9 @@ export function StoreProvider({ children }) {
         staffNote: x.staff_note,
         createdAt: x.created_at,
       })),
+      // empty until supabase/migration-2-vets-feedback-refunds.sql has been run
+      feedback: (fb.data || []).map(mapFeedback),
+      refunds: (rf.data || []).map(mapRefund),
     })
   }, [])
 
@@ -216,7 +255,7 @@ export function StoreProvider({ children }) {
       timer.current = setTimeout(refetch, 250)
     }
     const channel = supabase.channel('vetcare-live')
-    for (const table of ['products', 'appointments', 'orders', 'order_items', 'profiles', 'categories', 'vets', 'services', 'time_slots', 'reschedule_requests']) {
+    for (const table of ['products', 'appointments', 'orders', 'order_items', 'profiles', 'categories', 'vets', 'services', 'time_slots', 'reschedule_requests', 'order_feedback', 'refund_requests']) {
       channel.on('postgres_changes', { event: '*', schema: 'public', table }, schedule)
     }
     // customers cannot see each other's appointments, so a signal (no personal data) is sent instead
@@ -333,8 +372,15 @@ export function StoreProvider({ children }) {
           return {}
         }
         // veterinarians, services and time slots (admin only; supabase/updates.sql)
-        case 'SAVE_VET':
-          return rpc('save_vet', { p_id: a.id || null, p_name: a.name })
+        case 'SAVE_VET': {
+          const res = await rpc('save_vet', { p_id: a.id || null, p_name: a.name })
+          if (res.error || a.specialty === undefined) return res
+          // specialty shows on the vet cards (save_vet_details: supabase/migration-2-vets-feedback-refunds.sql)
+          const extra = await rpc('save_vet_details', { p_name: a.name, p_specialty: a.specialty })
+          if (extra.error && /save_vet_details|schema cache/i.test(extra.error))
+            return { error: 'Name saved. To save the specialty, run supabase/migration-2-vets-feedback-refunds.sql in Supabase first.' }
+          return extra
+        }
         case 'RESIGN_VET': {
           // returns { moved, left, replacement }: how many upcoming appointments moved, and how many clashed
           const { data, error: e } = await supabase.rpc('resign_vet', { p_id: a.id, p_replacement: a.replacementId || null })
@@ -408,6 +454,13 @@ export function StoreProvider({ children }) {
           }
           return { needsConfirm: !d.session }
         }
+        // feedback and refunds for completed orders (supabase/migration-2-vets-feedback-refunds.sql)
+        case 'SUBMIT_FEEDBACK':
+          return rpc('submit_feedback', { p_order_id: a.orderId, p_rating: a.rating, p_comment: a.comment || '' })
+        case 'REQUEST_REFUND':
+          return rpc('request_refund', { p_order_id: a.orderId, p_reason: a.reason })
+        case 'RESOLVE_REFUND':
+          return rpc('resolve_refund', { p_id: a.id, p_status: a.status, p_note: a.note || '' })
         case 'REMOVE_NOTIFICATION': {
           const { error: e } = await supabase.from('notifications').delete().eq('id', a.id)
           if (!e) return {}

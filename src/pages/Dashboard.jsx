@@ -8,7 +8,7 @@ export default function Dashboard({ goTo }) {
 
   const apptsToday = state.appointments.filter((a) => a.date === today && a.status !== 'Cancelled').length
   const apptsPending = state.appointments.filter((a) => a.status === 'Pending').length
-  const ordersOpen = state.orders.filter((o) => !['Completed', 'Cancelled'].includes(o.status)).length
+  const ordersOpen = state.orders.filter((o) => !['Completed', 'Cancelled', 'Refunded'].includes(o.status)).length
   const revenue = state.orders.filter((o) => o.status === 'Completed').reduce((n, o) => n + o.total, 0)
   const lowStock = state.products.filter((p) => stockStatus(p) !== 'in')
   const customers = state.users.filter((u) => u.role === 'customer').length

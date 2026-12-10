@@ -2,7 +2,9 @@
 -- VetCare: Migration 2  (vets, delivery feedback, refund requests)
 -- Paste in Supabase > SQL Editor > New query > Run.
 -- Safe to run more than once: it skips anything that already exists.
--- Run it AFTER schema.sql.
+-- Run it AFTER schema.sql, updates.sql and validations.sql.
+-- Already ran an older copy? Run this one again: it puts back the order rules
+-- (admins view orders only, deactivated accounts blocked) that the older copy replaced.
 -- =====================================================================
 
 -- ---------- VETS (shown as cards on the booking page) ------------------
@@ -45,12 +47,30 @@ create policy "vets: admin delete" on public.vets
 
 grant select, insert, update, delete on public.vets to authenticated;
 
-insert into public.vets (name, specialty, schedule, bio) values
-  ('Dr. Santos', 'General Practice & Vaccination', 'Mon-Sat, 9:00 AM - 5:00 PM',
-   'Handles check-ups, vaccinations, deworming and everyday pet care.'),
-  ('Dr. Reyes', 'Surgery & Dental Care', 'Mon-Sat, 9:00 AM - 5:00 PM',
-   'Handles dental cleaning, minor surgery consults and special cases.')
-on conflict (name) do nothing;
+-- vets are added and renamed through save_vet (updates.sql); this only fills in the two starting vets' cards
+update public.vets set specialty = 'General Practice & Vaccination',
+  bio = 'Handles check-ups, vaccinations, deworming and everyday pet care.'
+where lower(name) = 'dr. santos' and bio = '';
+update public.vets set specialty = 'Surgery & Dental Care',
+  bio = 'Handles dental cleaning, minor surgery consults and special cases.'
+where lower(name) = 'dr. reyes' and bio = '';
+
+-- Admin sets the specialty shown on a vet's card (called right after save_vet).
+create or replace function public.save_vet_details(p_name text, p_specialty text)
+returns void language plpgsql security definer set search_path = public as $$
+declare
+  v_spec text := trim(regexp_replace(coalesce(p_specialty, ''), '\s+', ' ', 'g'));
+begin
+  perform public.require_admin();
+  if char_length(v_spec) > 60 then raise exception 'Specialty can be at most 60 characters.'; end if;
+  update public.vets
+  set specialty = case when v_spec = '' then 'General Practice' else v_spec end
+  where lower(name) = lower(trim(regexp_replace(coalesce(p_name, ''), '\s+', ' ', 'g')));
+  if not found then raise exception 'That veterinarian no longer exists.'; end if;
+end;
+$$;
+revoke all on function public.save_vet_details(text, text) from public, anon;
+grant execute on function public.save_vet_details(text, text) to authenticated;
 
 -- ---------- FEEDBACK (customer rates an order after it is delivered) -----
 
@@ -114,6 +134,7 @@ declare
   o public.orders;
 begin
   if auth.uid() is null then raise exception 'Please log in first.'; end if;
+  if not public.is_active() then raise exception 'Your account has been deactivated.'; end if;
   if p_rating is null or p_rating < 1 or p_rating > 5 then
     raise exception 'Please choose a rating from 1 to 5 stars.';
   end if;
@@ -143,6 +164,7 @@ declare
   o public.orders;
 begin
   if auth.uid() is null then raise exception 'Please log in first.'; end if;
+  if not public.is_active() then raise exception 'Your account has been deactivated.'; end if;
   if coalesce(length(trim(p_reason)), 0) < 5 then
     raise exception 'Please explain the reason for the refund.';
   end if;
@@ -171,10 +193,17 @@ as $$
 declare
   rr public.refund_requests;
 begin
-  if coalesce(public.app_role(), '') not in ('admin', 'staff') then
+  if not public.is_active() then raise exception 'Your account has been deactivated.'; end if;
+  if public.app_role() = 'admin' then
+    raise exception 'Admins can view refunds only. Refunds are approved or rejected by staff.';
+  end if;
+  if coalesce(public.app_role(), '') <> 'staff' then
     raise exception 'You are not allowed to do that.';
   end if;
   if p_status not in ('Approved', 'Rejected') then raise exception 'Invalid status.'; end if;
+  if p_status = 'Rejected' and coalesce(length(trim(p_note)), 0) < 5 then
+    raise exception 'Give the customer a reason for the rejection.';
+  end if;
 
   select * into rr from public.refund_requests where id = p_id for update;
   if not found then raise exception 'Refund request not found.'; end if;
@@ -205,7 +234,8 @@ as $$
   where vet = p_vet and appt_date = p_date and status <> 'Cancelled'
 $$;
 
--- Same as before, but a refunded order can no longer be changed either.
+-- The order status rules from updates.sql (admins view only, deactivated accounts blocked,
+-- who cancelled is recorded), plus: a refunded order can no longer be changed.
 create or replace function public.set_order_status(p_id text, p_status text)
 returns void
 language plpgsql
@@ -217,11 +247,14 @@ declare
   r text := public.app_role();
 begin
   if auth.uid() is null then raise exception 'Please log in first.'; end if;
+  if not public.is_active() then raise exception 'Your account has been deactivated.'; end if;
 
   select * into o from public.orders where id = p_id for update;
   if not found then raise exception 'Order not found.'; end if;
 
-  if r in ('admin', 'staff') then
+  if r = 'admin' then
+    raise exception 'Admins can view orders only. Order status is managed by staff.';
+  elsif r = 'staff' then
     null;
   elsif o.customer_id = auth.uid() and o.status = 'Pending' and p_status = 'Cancelled' then
     null;
@@ -244,7 +277,10 @@ begin
     where i.order_id = o.id and i.product_id = p.id;
   end if;
 
-  update public.orders set status = p_status where id = p_id;
+  update public.orders
+  set status = p_status,
+      cancelled_by = case when p_status = 'Cancelled' then coalesce(r, 'customer') else cancelled_by end
+  where id = p_id;
 end;
 $$;
 

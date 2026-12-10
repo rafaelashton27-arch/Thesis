@@ -192,55 +192,6 @@ tr:last-child td { border-bottom: 0; }
 .tabs button.active { background: #fff; box-shadow: 0 1px 3px rgba(0, 0, 0, 0.1); }
 .demo { border-top: 1px solid var(--line); padding-top: 12px; display: flex; flex-direction: column; gap: 8px; }
 
-<<<<<<< HEAD
-/* vet cards */
-.vets { display: grid; grid-template-columns: repeat(auto-fill, minmax(250px, 1fr)); gap: 12px; margin: 10px 0 20px; }
-.vet-card {
-  text-align: left; background: var(--card); border: 2px solid var(--line); border-radius: var(--radius);
-  padding: 14px; display: flex; flex-direction: column; gap: 8px; font: inherit; color: inherit;
-  cursor: pointer; position: relative; width: 100%;
-}
-.vet-card:disabled { cursor: default; opacity: 1; }
-.vet-card:not(:disabled):hover { border-color: var(--primary); }
-.vet-card.selected { border-color: var(--primary); background: #effaf8; }
-.vet-top { display: flex; gap: 12px; align-items: center; }
-.vet-name { font-weight: 700; font-size: 1.05rem; }
-.vet-card .avatar {
-  width: 46px; height: 46px; border-radius: 50%; background: var(--primary); color: #fff;
-  display: flex; align-items: center; justify-content: center; font-weight: 700; flex-shrink: 0;
-}
-.vet-picked { align-self: flex-start; }
-
-/* feedback and refunds */
-.stars button { background: none; border: 0; font-size: 1.6rem; line-height: 1; color: #c9d3d1; cursor: pointer; padding: 0 2px; }
-.stars button.on { color: #f5a524; }
-.stars button:disabled { cursor: default; }
-.order-extra { border-top: 1px dashed var(--line); margin-top: 12px; padding-top: 12px; }
-.note { background: var(--bg); border-radius: 8px; padding: 8px 10px; font-size: 0.88rem; margin-top: 6px; }
-
-/* notifications bell */
-.bell-wrap { position: relative; }
-.bell { position: relative; background: none; border: 1px solid var(--line); border-radius: 50%; width: 38px; height: 38px; font-size: 1.1rem; cursor: pointer; }
-.bell:hover { background: var(--bg); }
-.bell-count {
-  position: absolute; top: -5px; right: -5px; background: var(--bad); color: #fff; border-radius: 10px;
-  font-size: 0.68rem; font-weight: 700; padding: 1px 6px; min-width: 18px; text-align: center;
-}
-.notif-panel {
-  position: absolute; right: 0; top: calc(100% + 8px); width: 360px; max-width: 88vw; max-height: 440px; overflow: auto;
-  background: #fff; border: 1px solid var(--line); border-radius: 12px; box-shadow: 0 10px 30px rgba(0, 0, 0, 0.15); z-index: 30;
-}
-.notif-head { display: flex; justify-content: space-between; align-items: center; padding: 12px 14px; border-bottom: 1px solid var(--line); position: sticky; top: 0; background: #fff; }
-.notif-item {
-  display: flex; gap: 10px; align-items: flex-start; width: 100%; text-align: left; padding: 11px 14px;
-  border: 0; border-bottom: 1px solid var(--line); background: #fff; cursor: pointer; font: inherit; font-size: 0.88rem; color: var(--muted);
-}
-.notif-item:hover { background: var(--bg); }
-.notif-item.unread { background: #effaf8; color: var(--text); font-weight: 600; }
-.notif-icon { font-size: 1.1rem; }
-
-=======
->>>>>>> parent of d3991d7 (asa)
 @media (max-width: 900px) {
   .grid.shop { grid-template-columns: 1fr; }
   .cart { position: static; height: auto; overflow: visible; }
@@ -762,3 +713,44 @@ tbody tr:hover td { background: var(--row-hover); }
   .sidebar { padding: 8px; }
   .sidebar button.active { box-shadow: none; }
 }
+
+/* ---------- tables: the header row stays put, only the rows scroll ---------- */
+.card.table-wrap {
+  overflow: auto; overscroll-behavior: contain;
+  max-height: max(320px, calc(100vh - var(--topbar-h) - 210px));
+}
+.table-wrap thead th { position: sticky; top: 0; z-index: 2; box-shadow: inset 0 -1px 0 var(--line); }
+/* the skeleton tables keep the same box, so nothing jumps when the data arrives */
+.sk-page .card.table-wrap { overflow: hidden; }
+
+/* ---------- vet cards (booking page) ---------- */
+.vets { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 12px; margin-top: 6px; }
+.vet-card {
+  text-align: left; background: var(--card); border: 1.5px solid var(--line); border-radius: var(--radius);
+  padding: 14px 16px; display: flex; flex-direction: column; gap: 8px; font: inherit; color: inherit;
+  cursor: pointer; position: relative; width: 100%; transition: border-color 0.15s, box-shadow 0.15s;
+}
+.vet-card:disabled { cursor: default; opacity: 1; }
+.vet-card:not(:disabled):hover { border-color: var(--primary); }
+.vet-card:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; }
+.vet-card.selected { border-color: var(--primary); box-shadow: 0 0 0 3px color-mix(in srgb, var(--primary) 18%, transparent); }
+.vet-top { display: flex; gap: 12px; align-items: center; }
+.vet-name { font-weight: 800; font-size: 1.02rem; }
+.vet-avatar {
+  width: 44px; height: 44px; border-radius: 50%; background: var(--primary); color: #fff;
+  display: grid; place-items: center; font-weight: 800; flex-shrink: 0;
+}
+.vet-picked { align-self: flex-start; }
+.cat-add .cat-specialty, .cat-edit .cat-specialty { flex: 1 1 160px; min-width: 0; }
+
+/* ---------- feedback and refunds ---------- */
+.stars { display: inline-flex; gap: 1px; }
+.stars button { background: none; border: 0; box-shadow: none; font-size: 1.45rem; line-height: 1; color: #d9cfbf; cursor: pointer; padding: 0 1px; }
+.stars button.on { color: #f5a524; }
+.stars button:disabled { cursor: default; opacity: 1; }
+td .stars button { font-size: 1.05rem; }
+.order-extra { border-top: 1px dashed var(--line); margin-top: 12px; padding-top: 12px; }
+.order-extra .label-text { display: flex; align-items: center; gap: 8px; }
+.note { background: var(--bg); border-radius: 8px; padding: 8px 10px; font-size: 0.88rem; margin-top: 6px; }
+.refund-reason, .feedback-comment { min-width: 180px; max-width: 320px; }
+.refund-action { min-width: 230px; }

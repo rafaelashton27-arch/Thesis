@@ -372,7 +372,7 @@ export function ShopSkeleton() {
 export function MyOrdersSkeleton() {
   return (
     <Loading label="your orders">
-      <PageHeader title="My Orders" subtitle="Track your pet supply orders.">
+      <PageHeader title="My Orders" subtitle="Track your pet supply orders. Once an order is completed you can rate it or request a refund.">
         <Sk className="sk-input" w={260} h={38} />
       </PageHeader>
       <div className="stack">
@@ -398,6 +398,18 @@ export function MyOrdersSkeleton() {
 }
 
 // picks the skeleton for a tab key from App's NAV
+// Refunds and Feedback tables
+function SimpleTableSkeleton({ title, columns, label }) {
+  return (
+    <Loading label={label}>
+      <PageHeader title={title}>
+        <HeaderControls />
+      </PageHeader>
+      <SkTable columns={columns} cells={columns.map(() => () => <Sk w="70%" h={13} />)} />
+    </Loading>
+  )
+}
+
 export function PageSkeleton({ page, role }) {
   switch (page) {
     case 'dashboard':
@@ -416,6 +428,22 @@ export function PageSkeleton({ page, role }) {
       return <ShopSkeleton />
     case 'myorders':
       return <MyOrdersSkeleton />
+    case 'refunds':
+      return (
+        <SimpleTableSkeleton
+          title="Refund Requests"
+          label="refund requests"
+          columns={['Request', 'Order', 'Customer', 'Reason', 'Amount', 'Status', role === 'staff' ? 'Action' : 'Clinic reply']}
+        />
+      )
+    case 'feedback':
+      return (
+        <SimpleTableSkeleton
+          title="Customer Feedback"
+          label="feedback"
+          columns={['Order', 'Customer', 'Type', 'Rating', 'Comment', 'Date']}
+        />
+      )
     default:
       return null
   }

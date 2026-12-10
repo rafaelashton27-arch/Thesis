@@ -6,6 +6,7 @@ import { todayISO, dateISO, fmtDate, fmtTime, fmtDateTime, peso } from '../utils
 import { StatusBadge, Empty, PageHeader, FieldError } from '../components/ui'
 import Modal from '../components/Modal'
 import RescheduleModal from '../components/Reschedule'
+import VetCard, { slotRange } from '../components/VetCard'
 import { supabase } from '../supabaseClient'
 import { LIMITS, clean, isValid, bookingErrors, slotPassed, canCustomerCancel, cancelDeadline, apptStarted } from '../validation'
 
@@ -14,7 +15,9 @@ export default function Booking() {
   // the admin manages these on the Appointments page
   const services = state.services
   // resigned veterinarians cannot be booked
-  const vets = state.vets.filter((v) => !v.resigned).map((v) => v.name)
+  const vetList = state.vets.filter((v) => !v.resigned)
+  const vets = vetList.map((v) => v.name)
+  const hours = slotRange(state.slots)
   const timeSlots = state.slots.map((s) => s.time)
   const ask = useConfirm()
   const [form, setForm] = useState(() => ({
@@ -180,15 +183,19 @@ export default function Booking() {
             <span className="muted small">Estimated fee: {peso(price)}</span>
           </label>
 
-          <div className="row">
-            <label>
+          <div role="group" aria-labelledby="vet-label">
+            <div className="label-text" id="vet-label">
               Veterinarian
-              <select value={form.vet} onChange={(e) => set('vet', e.target.value)}>
-                {vets.map((v) => (
-                  <option key={v}>{v}</option>
-                ))}
-              </select>
-            </label>
+            </div>
+            <div className="vets">
+              {vetList.map((v) => (
+                <VetCard key={v.name} vet={v} hours={hours} selected={form.vet === v.name} onSelect={() => set('vet', v.name)} />
+              ))}
+            </div>
+            <FieldError>{errors.vet}</FieldError>
+          </div>
+
+          <div className="row">
             <label>
               Date
               <input

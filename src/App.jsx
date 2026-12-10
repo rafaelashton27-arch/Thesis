@@ -1,20 +1,6 @@
 import { lazy, Suspense, useEffect, useState } from 'react'
 import { useStore } from './store'
 import Login from './components/Login'
-<<<<<<< HEAD
-import Booking from './pages/Booking'
-import Shop from './pages/Shop'
-import MyOrders from './pages/MyOrders'
-import ManageAppointments from './pages/ManageAppointments'
-import ManageOrders from './pages/ManageOrders'
-import Refunds from './pages/Refunds'
-import Feedback from './pages/Feedback'
-import Stock from './pages/Stock'
-import Dashboard from './pages/Dashboard'
-import Vets from './pages/Vets'
-import Users from './pages/Users'
-import Notifications from './components/Notifications'
-=======
 import Landing from './components/Landing'
 import Modal from './components/Modal'
 import Notifications from './components/Notifications'
@@ -29,10 +15,11 @@ const Shop = lazy(() => import('./pages/Shop'))
 const MyOrders = lazy(() => import('./pages/MyOrders'))
 const ManageAppointments = lazy(() => import('./pages/ManageAppointments'))
 const ManageOrders = lazy(() => import('./pages/ManageOrders'))
+const Refunds = lazy(() => import('./pages/Refunds'))
+const Feedback = lazy(() => import('./pages/Feedback'))
 const Stock = lazy(() => import('./pages/Stock'))
 const Dashboard = lazy(() => import('./pages/Dashboard'))
 const Users = lazy(() => import('./pages/Users'))
->>>>>>> parent of d3991d7 (asa)
 
 const NAV = {
   customer: [
@@ -43,12 +30,16 @@ const NAV = {
   staff: [
     ['appointments', 'Appointments'],
     ['orders', 'Orders'],
+    ['refunds', 'Refunds'],
+    ['feedback', 'Feedback'],
     ['stock', 'Stock'],
   ],
   admin: [
     ['dashboard', 'Dashboard'],
     ['appointments', 'Appointments'],
     ['orders', 'Orders'],
+    ['refunds', 'Refunds'],
+    ['feedback', 'Feedback'],
     ['stock', 'Products & Stock'],
     ['users', 'Users'],
   ],
@@ -127,8 +118,8 @@ export default function App() {
   const openNotification = (kind) => {
     const pages =
       user.role === 'customer'
-        ? { appointment: 'book', order: 'myorders' }
-        : { appointment: 'appointments', order: 'orders', stock: 'stock' }
+        ? { appointment: 'book', order: 'myorders', refund: 'myorders' }
+        : { appointment: 'appointments', order: 'orders', stock: 'stock', refund: 'refunds' }
     if (pages[kind]) setPage(pages[kind])
   }
 
@@ -144,6 +135,10 @@ export default function App() {
         return <ManageAppointments />
       case 'orders':
         return <ManageOrders />
+      case 'refunds':
+        return <Refunds />
+      case 'feedback':
+        return <Feedback />
       case 'stock':
         return <Stock />
       case 'dashboard':
@@ -160,11 +155,7 @@ export default function App() {
       <header className="topbar">
         <Brand />
         <div className="topbar-right">
-<<<<<<< HEAD
-          <Notifications user={user} state={state} goTo={setPage} />
-=======
           <Notifications goTo={openNotification} />
->>>>>>> parent of d3991d7 (asa)
           <span className="user">
             {user.name} <span className={`role role-${user.role}`}>{user.role}</span>
           </span>

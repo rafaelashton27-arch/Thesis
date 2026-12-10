@@ -17,7 +17,7 @@ const KINDS = {
     field: 'vet',
     placeholder: 'e.g. Dr. Cruz',
     hint:
-      'Renaming a veterinarian also updates their booked appointments. Resigned veterinarians cannot be booked, and past appointments keep their name. Delete is only for a veterinarian with no appointments at all.',
+      'The specialty shows on the vet cards customers pick from. Renaming a veterinarian also updates their booked appointments. Resigned veterinarians cannot be booked, and past appointments keep their name. Delete is only for a veterinarian with no appointments at all.',
   },
   services: {
     title: 'Services',
@@ -45,7 +45,8 @@ const toMin = (hhmm) => Number(hhmm.slice(0, 2)) * 60 + Number(hhmm.slice(3, 5))
 const toHHMM = (m) => `${String(Math.floor(m / 60)).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`
 const SLOT_CHOICES = Array.from({ length: (CLOSE_MIN - OPEN_MIN) / 30 + 1 }, (_, i) => toHHMM(OPEN_MIN + i * 30))
 
-const BLANK = { id: null, name: '', price: '', time: '' }
+const BLANK = { id: null, name: '', price: '', time: '', specialty: '' }
+const SPECIALTY_MAX = 60
 
 // the item's label, as customers see it
 const labelOf = (kind, item) => (kind === 'slots' ? fmtTime(item.time) : item.name)
@@ -62,6 +63,8 @@ const formError = (kind, f, list) => {
   if (name.length < 2) return 'Enter a name of at least 2 characters.'
   if (list.some((x) => x.id !== f.id && x.name.toLowerCase() === name.toLowerCase()))
     return `That ${KINDS[kind].noun} already exists.`
+  if (kind === 'vets' && clean(f.specialty || '').length > SPECIALTY_MAX)
+    return `Specialty can be at most ${SPECIALTY_MAX} characters.`
   if (kind === 'services') {
     const price = Number(f.price)
     if (String(f.price).trim() === '' || !Number.isFinite(price) || price <= 0 || price > LIMITS.priceMax)
@@ -164,7 +167,7 @@ export default function ClinicListModal({ kind, onClose, onDone }) {
       ? { id: f.id, time: f.time }
       : kind === 'services'
         ? { id: f.id, name: clean(f.name), price: Number(f.price) }
-        : { id: f.id, name: clean(f.name) }
+        : { id: f.id, name: clean(f.name), specialty: clean(f.specialty || '') }
 
   const save = async (f, setErr, confirmText, yes) => {
     if (busy) return false
@@ -193,7 +196,7 @@ export default function ClinicListModal({ kind, onClose, onDone }) {
   }
 
   const startEdit = (item) => {
-    setEditing({ ...BLANK, ...item, price: item.price ?? '' })
+    setEditing({ ...BLANK, ...item, price: item.price ?? '', specialty: item.specialty || '' })
     setEditErr('')
     setListErr('')
   }
@@ -205,7 +208,9 @@ export default function ClinicListModal({ kind, onClose, onDone }) {
     const unchanged =
       kind === 'slots'
         ? editing.time === old.time
-        : clean(editing.name) === old.name && (kind !== 'services' || Number(editing.price) === old.price)
+        : clean(editing.name) === old.name &&
+          (kind !== 'services' || Number(editing.price) === old.price) &&
+          (kind !== 'vets' || clean(editing.specialty || '') === (old.specialty || ''))
     if (unchanged) return setEditing(null)
     const n = upcoming(old)
     const moved = kind === 'vets' && n ? ` Their ${n} upcoming appointment${n === 1 ? '' : 's'} will show the new name.` : ''
@@ -267,6 +272,19 @@ export default function ClinicListModal({ kind, onClose, onDone }) {
           value={f.name}
           onChange={(e) => {
             set({ ...f, name: e.target.value })
+            clearErr('')
+          }}
+        />
+      )}
+      {kind === 'vets' && (
+        <input
+          className="cat-specialty"
+          aria-label={`${labelPrefix} specialty`}
+          placeholder="Specialty (e.g. Surgery)"
+          maxLength={SPECIALTY_MAX}
+          value={f.specialty || ''}
+          onChange={(e) => {
+            set({ ...f, specialty: e.target.value })
             clearErr('')
           }}
         />
@@ -343,6 +361,7 @@ export default function ClinicListModal({ kind, onClose, onDone }) {
                   <div>
                     <strong>{label}</strong>
                     {item.resigned && <span className="badge bad">Resigned</span>}
+                    {kind === 'vets' && item.specialty && <div className="small">{item.specialty}</div>}
                     <div className="small muted">
                       {item.resigned
                         ? n > 0

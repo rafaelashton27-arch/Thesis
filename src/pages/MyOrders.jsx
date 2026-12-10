@@ -2,16 +2,19 @@ import { useState } from 'react'
 import { useStore } from '../store'
 import { useConfirm } from '../components/Confirm'
 import { peso, fmtDateTime } from '../utils'
-import { StatusBadge, Empty, PageHeader } from '../components/ui'
-<<<<<<< HEAD
+import { StatusBadge, Empty, PageHeader, FieldError } from '../components/ui'
 import Stars from '../components/Stars'
 
-// Feedback after the order is delivered (or picked up).
+const COMMENT_MAX = 300
+const REASON_MIN = 5
+const REASON_MAX = 300
+
+// Rate a completed order (delivered or picked up). Once sent it shows read-only.
 function FeedbackBox({ order, feedback }) {
   const { dispatch } = useStore()
   const [rating, setRating] = useState(0)
   const [comment, setComment] = useState('')
-  const [msg, setMsg] = useState(null)
+  const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
 
   if (feedback) {
@@ -23,50 +26,55 @@ function FeedbackBox({ order, feedback }) {
       </div>
     )
   }
-  if (order.status !== 'Completed') return null
 
-  const submit = async () => {
-    setMsg(null)
-    if (rating < 1) return setMsg('Please choose a star rating.')
+  const submit = async (e) => {
+    e.preventDefault()
+    if (rating < 1) return setError('Choose a star rating.')
+    if (comment.trim().length > COMMENT_MAX) return setError(`Keep the comment under ${COMMENT_MAX} characters.`)
+    setError('')
     setBusy(true)
-    const res = await dispatch({
-      type: 'SUBMIT_FEEDBACK',
-      orderId: order.id,
-      rating,
-      comment: comment.trim(),
-    })
+    const res = await dispatch({ type: 'SUBMIT_FEEDBACK', orderId: order.id, rating, comment: comment.trim() })
     setBusy(false)
-    if (res.error) setMsg(res.error)
+    if (res.error) setError(res.error)
   }
 
   return (
-    <div className="order-extra form">
+    <form className="order-extra form" onSubmit={submit} noValidate>
       <div className="label-text">
         {order.fulfillment === 'delivery' ? 'Your order was delivered. How did we do?' : 'How was your order?'}
       </div>
-      <Stars value={rating} onChange={setRating} />
+      <Stars
+        value={rating}
+        onChange={(n) => {
+          setRating(n)
+          setError('')
+        }}
+      />
       <textarea
         rows={2}
+        maxLength={COMMENT_MAX}
+        aria-label="Feedback comment"
         placeholder="Tell us about the products and the delivery (optional)"
         value={comment}
         onChange={(e) => setComment(e.target.value)}
       />
-      {msg && <div className="alert bad">{msg}</div>}
+      <FieldError>{error}</FieldError>
       <div>
-        <button className="btn primary small" onClick={submit} disabled={busy}>
+        <button className="btn primary small" type="submit" disabled={busy}>
           {busy ? 'Sending...' : 'Send feedback'}
         </button>
       </div>
-    </div>
+    </form>
   )
 }
 
-// Refund request for a delivered order.
+// Ask for a refund on a completed order. Staff approve or reject it on the Refunds page.
 function RefundBox({ order, refund }) {
   const { dispatch } = useStore()
+  const ask = useConfirm()
   const [open, setOpen] = useState(false)
   const [reason, setReason] = useState('')
-  const [msg, setMsg] = useState(null)
+  const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
 
   if (refund) {
@@ -80,50 +88,71 @@ function RefundBox({ order, refund }) {
       </div>
     )
   }
-  if (order.status !== 'Completed') return null
 
-  const submit = async () => {
-    setMsg(null)
-    if (reason.trim().length < 5) return setMsg('Please explain why you want a refund.')
+  const submit = async (e) => {
+    e.preventDefault()
+    const r = reason.trim()
+    if (r.length < REASON_MIN) return setError('Explain why you want a refund (at least 5 characters).')
+    if (r.length > REASON_MAX) return setError(`Keep the reason under ${REASON_MAX} characters.`)
+    setError('')
+    const ok = await ask({
+      message: `Request a refund of ${peso(order.total)} for order ${order.id}?`,
+      yes: 'Request refund',
+      no: 'Keep editing',
+    })
+    if (!ok) return
     setBusy(true)
-    const res = await dispatch({ type: 'REQUEST_REFUND', orderId: order.id, reason: reason.trim() })
+    const res = await dispatch({ type: 'REQUEST_REFUND', orderId: order.id, reason: r })
     setBusy(false)
-    if (res.error) setMsg(res.error)
+    if (res.error) setError(res.error)
+  }
+
+  if (!open) {
+    return (
+      <div className="order-extra">
+        <button className="btn small danger" onClick={() => setOpen(true)}>
+          Request refund
+        </button>
+      </div>
+    )
   }
 
   return (
-    <div className="order-extra form">
-      {!open ? (
-        <div>
-          <button className="btn small danger" onClick={() => setOpen(true)}>
-            Request refund
-          </button>
-        </div>
-      ) : (
-        <>
-          <div className="label-text">Why do you want a refund? ({peso(order.total)})</div>
-          <textarea
-            rows={2}
-            placeholder="Example: item arrived damaged, wrong item, missing item"
-            value={reason}
-            onChange={(e) => setReason(e.target.value)}
-          />
-          {msg && <div className="alert bad">{msg}</div>}
-          <div className="row">
-            <button className="btn danger small" onClick={submit} disabled={busy}>
-              {busy ? 'Sending...' : 'Submit refund request'}
-            </button>
-            <button className="btn small" onClick={() => setOpen(false)}>
-              Cancel
-            </button>
-          </div>
-        </>
-      )}
-    </div>
+    <form className="order-extra form" onSubmit={submit} noValidate>
+      <label>
+        Why do you want a refund? ({peso(order.total)})
+        <textarea
+          rows={2}
+          autoFocus
+          maxLength={REASON_MAX}
+          placeholder="Example: item arrived damaged, wrong item, missing item"
+          value={reason}
+          onChange={(e) => {
+            setReason(e.target.value)
+            setError('')
+          }}
+        />
+        <FieldError>{error}</FieldError>
+      </label>
+      <div className="row">
+        <button className="btn danger small" type="submit" disabled={busy}>
+          {busy ? 'Sending...' : 'Submit refund request'}
+        </button>
+        <button
+          className="btn small"
+          type="button"
+          disabled={busy}
+          onClick={() => {
+            setOpen(false)
+            setError('')
+          }}
+        >
+          Cancel
+        </button>
+      </div>
+    </form>
   )
 }
-=======
->>>>>>> parent of d3991d7 (asa)
 
 export default function MyOrders() {
   const { state, dispatch, user } = useStore()
@@ -142,7 +171,10 @@ export default function MyOrders() {
 
   return (
     <>
-      <PageHeader title="My Orders" subtitle="Track your pet supply orders.">
+      <PageHeader
+        title="My Orders"
+        subtitle="Track your pet supply orders. Once an order is completed you can rate it or request a refund."
+      >
         {mine.length > 0 && (
           <input
             type="search"
@@ -198,6 +230,12 @@ export default function MyOrders() {
                   </button>
                 )}
               </div>
+              {(o.status === 'Completed' || state.feedback.some((f) => f.orderId === o.id)) && (
+                <FeedbackBox order={o} feedback={state.feedback.find((f) => f.orderId === o.id)} />
+              )}
+              {(o.status === 'Completed' || state.refunds.some((r) => r.orderId === o.id)) && (
+                <RefundBox order={o} refund={state.refunds.find((r) => r.orderId === o.id)} />
+              )}
             </div>
           ))}
         </div>
