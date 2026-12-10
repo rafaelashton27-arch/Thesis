@@ -6,6 +6,58 @@ import { StatusBadge, Empty, PageHeader } from '../components/ui'
 import FormModal from '../components/FormModal'
 import { nextOrderStatuses, formatContact } from '../validation'
 
+const FLOW = {
+  pickup: ['Pending', 'Preparing', 'Ready for Pickup', 'Completed'],
+  delivery: ['Pending', 'Preparing', 'Out for Delivery', 'Completed'],
+}
+
+// One "Mark as" button for the next step only, so no step can be skipped.
+// The database checks the same order (supabase/migration-3-refund-checks-order-steps.sql).
+function OrderSteps({ order }) {
+  const { dispatch } = useStore()
+  const ask = useConfirm()
+  const [busy, setBusy] = useState(false)
+  const options = nextOrderStatuses(order)
+  if (options.length === 0) return <span className="muted small">No further changes</span>
+  const next = options.find((s) => s !== 'Cancelled')
+  const flow = FLOW[order.fulfillment] || FLOW.pickup
+  const step = flow.indexOf(order.status) + 1
+
+  const move = async (status) => {
+    const ok = await ask(
+      status === 'Cancelled'
+        ? { message: `Cancel order ${order.id}? Its stock goes back on the shelf.`, yes: 'Yes, cancel', no: 'No, keep it' }
+        : {
+            message: `Mark order ${order.id} as "${status}"? The customer will be notified.`,
+            yes: `Mark as ${status}`,
+            no: 'Go back',
+          }
+    )
+    if (!ok) return
+    setBusy(true)
+    await dispatch({ type: 'SET_ORDER_STATUS', id: order.id, status })
+    setBusy(false)
+  }
+
+  return (
+    <div className="order-steps">
+      <div className="small muted one-line">
+        Step {step} of {flow.length}
+      </div>
+      <div className="row">
+        {next && (
+          <button className="btn small primary one-line" disabled={busy} onClick={() => move(next)}>
+            Mark as {next}
+          </button>
+        )}
+        <button className="btn small danger" disabled={busy} onClick={() => move('Cancelled')}>
+          Cancel
+        </button>
+      </div>
+    </div>
+  )
+}
+
 // rows stay the same height: only this many items show in the table, the rest open in a pop-up
 const ITEMS_SHOWN = 2
 
@@ -110,7 +162,7 @@ export default function ManageOrders() {
                 <th>Type</th>
                 <th>Total</th>
                 <th>Status</th>
-                {canManage ? <th>Update</th> : canArchive && <th>Archive</th>}
+                {canManage ? <th>Next step</th> : canArchive && <th>Archive</th>}
               </tr>
             </thead>
             <tbody>
@@ -150,32 +202,7 @@ export default function ManageOrders() {
                   </td>
                   {canManage && (
                     <td>
-                      {nextOrderStatuses(o).length === 0 ? (
-                        <span className="muted small">No further changes</span>
-                      ) : (
-                        <select
-                          value={o.status}
-                          disabled={nextOrderStatuses(o).length === 0}
-                          onChange={async (e) => {
-                            const status = e.target.value
-                            const ok = await ask(
-                              status === 'Cancelled'
-                                ? { message: `Cancel order ${o.id}?`, yes: 'Yes, cancel', no: 'No, keep it' }
-                                : {
-                                    message: `Move order ${o.id} to "${status}"? The customer will be notified.`,
-                                    yes: 'Update status',
-                                    no: 'Go back',
-                                  }
-                            )
-                            if (!ok) return
-                            dispatch({ type: 'SET_ORDER_STATUS', id: o.id, status })
-                          }}
-                        >
-                          {[o.status, ...nextOrderStatuses(o)].map((s) => (
-                            <option key={s}>{s}</option>
-                          ))}
-                        </select>
-                      )}
+                      <OrderSteps order={o} />
                     </td>
                   )}
                   {!canManage && canArchive && (

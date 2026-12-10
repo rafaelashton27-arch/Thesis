@@ -12,6 +12,7 @@ Frontend: React (Vite). Backend: Supabase (PostgreSQL database, authentication, 
    2. `supabase/validations.sql`
    3. `supabase/notifications.sql`
    4. `supabase/migration-2-vets-feedback-refunds.sql` (vet cards, order feedback, refund requests)
+   5. `supabase/migration-3-refund-checks-order-steps.sql` (staff check the item or proof before a refund; order status moves one step at a time)
 2. **Turn off email confirmation (easier for demos).** Go to **Authentication → Sign In / Providers → Email** and switch **Confirm email** off. Otherwise every new account must click a link in an email first.
 3. **Add your key.** Open **Project Settings → API Keys**, copy the **anon / publishable** key, and paste it into the `.env` file:
 

@@ -1,3 +1,4 @@
+-- Older fix: migration-3-refund-checks-order-steps.sql replaces this. Do not run this after migration 3.
 -- Lets a customer request a refund on ANY order that is Completed
 -- (delivered or picked up). Safe to run more than once.
 -- Paste in Supabase > SQL Editor > New query > Run.
