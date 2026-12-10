@@ -1,12 +1,13 @@
 -- =====================================================================
 -- VetCare: Migration 2  (vets, delivery feedback, refund requests)
--- Run this ONCE in Supabase > SQL Editor > New query > Run,
--- AFTER schema.sql has already been run.
+-- Paste in Supabase > SQL Editor > New query > Run.
+-- Safe to run more than once: it skips anything that already exists.
+-- Run it AFTER schema.sql.
 -- =====================================================================
 
 -- ---------- VETS (shown as cards on the booking page) ------------------
 
-create table public.vets (
+create table if not exists public.vets (
   id uuid primary key default gen_random_uuid(),
   name text not null unique,
   specialty text not null default 'General Practice',
@@ -16,7 +17,21 @@ create table public.vets (
   created_at timestamptz not null default now()
 );
 
+-- If a vets table already existed with fewer columns, add what the app needs.
+-- Existing rows are kept.
+alter table public.vets add column if not exists specialty text not null default 'General Practice';
+alter table public.vets add column if not exists schedule text not null default 'Mon-Sat, 9:00 AM - 5:00 PM';
+alter table public.vets add column if not exists bio text not null default '';
+alter table public.vets add column if not exists active boolean not null default true;
+alter table public.vets alter column id set default gen_random_uuid();
+create unique index if not exists vets_name_unique on public.vets (name);
+
 alter table public.vets enable row level security;
+
+drop policy if exists "vets: read" on public.vets;
+drop policy if exists "vets: admin insert" on public.vets;
+drop policy if exists "vets: admin update" on public.vets;
+drop policy if exists "vets: admin delete" on public.vets;
 
 create policy "vets: read" on public.vets
   for select to authenticated using (true);
@@ -34,11 +49,12 @@ insert into public.vets (name, specialty, schedule, bio) values
   ('Dr. Santos', 'General Practice & Vaccination', 'Mon-Sat, 9:00 AM - 5:00 PM',
    'Handles check-ups, vaccinations, deworming and everyday pet care.'),
   ('Dr. Reyes', 'Surgery & Dental Care', 'Mon-Sat, 9:00 AM - 5:00 PM',
-   'Handles dental cleaning, minor surgery consults and special cases.');
+   'Handles dental cleaning, minor surgery consults and special cases.')
+on conflict (name) do nothing;
 
 -- ---------- FEEDBACK (customer rates an order after it is delivered) -----
 
-create table public.order_feedback (
+create table if not exists public.order_feedback (
   id uuid primary key default gen_random_uuid(),
   order_id text not null unique references public.orders(id) on delete cascade,
   customer_id uuid not null references public.profiles(id) on delete cascade,
@@ -49,6 +65,7 @@ create table public.order_feedback (
 
 alter table public.order_feedback enable row level security;
 
+drop policy if exists "feedback: read" on public.order_feedback;
 create policy "feedback: read" on public.order_feedback
   for select to authenticated
   using (customer_id = auth.uid() or public.app_role() in ('admin', 'staff'));
@@ -57,7 +74,7 @@ grant select on public.order_feedback to authenticated;
 
 -- ---------- REFUND REQUESTS (for delivered orders) ----------------------
 
-create table public.refund_requests (
+create table if not exists public.refund_requests (
   id text primary key default ('R-' || upper(substr(md5(random()::text || clock_timestamp()::text), 1, 6))),
   order_id text not null unique references public.orders(id) on delete cascade,
   customer_id uuid not null references public.profiles(id) on delete cascade,
@@ -72,6 +89,7 @@ create table public.refund_requests (
 
 alter table public.refund_requests enable row level security;
 
+drop policy if exists "refunds: read" on public.refund_requests;
 create policy "refunds: read" on public.refund_requests
   for select to authenticated
   using (customer_id = auth.uid() or public.app_role() in ('admin', 'staff'));
@@ -131,14 +149,12 @@ begin
 
   select * into o from public.orders where id = p_order_id;
   if not found or o.customer_id <> auth.uid() then raise exception 'Order not found.'; end if;
-  if o.fulfillment <> 'delivery' or o.status <> 'Completed' then
-    raise exception 'Refunds can only be requested for delivered orders.';
+  if o.status <> 'Completed' then
+    raise exception 'Refunds can only be requested after the order is completed.';
   end if;
 
   insert into public.refund_requests (order_id, customer_id, customer_name, reason, amount)
-  values (
-    p_order_id, auth.uid(), o.customer_name, trim(p_reason), o.total
-  );
+  values (p_order_id, auth.uid(), o.customer_name, trim(p_reason), o.total);
 exception
   when unique_violation then
     raise exception 'A refund was already requested for this order.';
@@ -244,6 +260,18 @@ grant execute on function public.taken_slots(text, date)              to authent
 grant execute on function public.set_order_status(text, text)         to authenticated;
 
 -- ---------- REAL-TIME -----------------------------------------------------
+-- Skips tables that are already in the realtime publication.
 
-alter publication supabase_realtime add table
-  public.vets, public.order_feedback, public.refund_requests;
+do $$
+declare
+  t text;
+begin
+  foreach t in array array['vets', 'order_feedback', 'refund_requests'] loop
+    begin
+      execute format('alter publication supabase_realtime add table public.%I', t);
+    exception
+      when duplicate_object then null;
+    end;
+  end loop;
+end
+$$;

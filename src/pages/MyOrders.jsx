@@ -78,7 +78,7 @@ function RefundBox({ order, refund }) {
       </div>
     )
   }
-  if (order.fulfillment !== 'delivery' || order.status !== 'Completed') return null
+  if (order.status !== 'Completed') return null
 
   const submit = async () => {
     setMsg(null)

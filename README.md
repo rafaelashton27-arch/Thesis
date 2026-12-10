@@ -23,7 +23,8 @@ Run `supabase/migration-2-vets-feedback-refunds.sql` **once** in the Supabase SQ
 
 - **Vets:** cards on the booking page (name, specialty, schedule). The admin manages them on the **Veterinarians** page.
 - **Feedback:** after an order is **Completed** (delivered or picked up), the customer can rate it 1-5 stars and leave a comment. Staff and admin see it on the **Feedback** page.
-- **Refund requests:** for **delivery** orders that are Completed, the customer can request a refund with a reason. Staff and admin approve or reject it on the **Refunds** page. An approved refund marks the order **Refunded**.
+- **Notifications:** a bell in the top bar. Customers see order, appointment and refund updates. Staff and admin see new appointments, new orders, refund requests, low stock and feedback.
+- **Refund requests:** for any order that is Completed (delivery or pickup), the customer can request a refund with a reason. Staff and admin approve or reject it on the **Refunds** page. An approved refund marks the order **Refunded**.
 - **Booked slots:** the booking screen now greys out time slots booked by any customer, not only your own.
 
 Tables across the app also have a header that stays visible while the rows scroll.

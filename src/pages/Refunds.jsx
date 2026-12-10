@@ -62,7 +62,7 @@ export default function Refunds() {
     <>
       <PageHeader
         title="Refund Requests"
-        subtitle="Customers can request a refund after a delivery. Approving marks the order as Refunded."
+        subtitle="Customers can request a refund once an order is Completed. Approving marks the order as Refunded."
       />
       {rows.length === 0 ? (
         <Empty>No refund requests yet.</Empty>

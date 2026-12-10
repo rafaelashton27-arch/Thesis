@@ -1,190 +1,188 @@
-import { useEffect, useRef, useState } from 'react'
-import { useStore } from '../store'
-import { fmtDate, fmtTime, fmtDateTime, peso, stockStatus } from '../utils'
+import { useEffect, useMemo, useRef, useState } from 'react'
+import { fmtDate } from '../utils'
 
-const ICON = { appointment: '📅', order: '📦', stock: '⚠️' }
-const isCancelled = (n) => /cancelled/i.test(n.title)
-const isReady = (n) => /ready for pickup/i.test(n.title)
-const byClinic = (x) => x.status === 'Cancelled' && (x.cancelledBy === 'staff' || x.cancelledBy === 'admin')
-
-// Customers: build "cancelled by the clinic" notices from their own orders and appointments,
-// so they show even if the database notification is missing. Read state is kept in this browser.
-const seenKey = (userId) => `vetcare-seen-cancels-${userId}`
-const loadSeen = (userId) => {
+// "Seen" notifications are remembered in this browser only.
+const seenKey = (uid) => `vetcare-seen-${uid}`
+const loadSeen = (uid) => {
   try {
-    return new Set(JSON.parse(localStorage.getItem(seenKey(userId)) || '[]'))
+    return new Set(JSON.parse(localStorage.getItem(seenKey(uid)) || '[]'))
   } catch {
     return new Set()
   }
 }
-
-// notices built in the browser cannot be deleted in the database, so removed ones are remembered here
-const hiddenKey = (userId) => `vetcare-removed-notices-${userId}`
-const loadHidden = (userId) => {
+const saveSeen = (uid, set) => {
   try {
-    return new Set(JSON.parse(localStorage.getItem(hiddenKey(userId)) || '[]'))
+    localStorage.setItem(seenKey(uid), JSON.stringify([...set].slice(-500)))
   } catch {
-    return new Set()
+    /* storage blocked: bell still works for this visit */
   }
 }
 
-// Bell in the top bar. goTo(kind) opens the page related to a notification.
-export default function Notifications({ goTo }) {
-  const { state, dispatch, user } = useStore()
+// Notifications are worked out from the live data, so they update in real time.
+// Each one has a key that changes when its status changes, so a new status shows up as new.
+function buildNotifications(user, state) {
+  const out = []
+  const add = (key, icon, text, page) => out.push({ key, icon, text, page })
+
+  if (user.role === 'customer') {
+    state.refunds
+      .filter((r) => r.customerId === user.id && r.status !== 'Pending')
+      .forEach((r) =>
+        add(
+          `r:${r.id}:${r.status}`,
+          r.status === 'Approved' ? '💸' : '❌',
+          `Your refund request for order #${r.orderId} was ${r.status.toLowerCase()}.${r.staffNote ? ` "${r.staffNote}"` : ''}`,
+          'myorders'
+        )
+      )
+
+    state.orders
+      .filter((o) => o.customerId === user.id)
+      .forEach((o) => {
+        const k = `o:${o.id}:${o.status}`
+        if (o.status === 'Preparing') add(k, '📦', `Your order #${o.id} is being prepared.`, 'myorders')
+        if (o.status === 'Ready for Pickup') add(k, '🛍️', `Your order #${o.id} is ready for pickup.`, 'myorders')
+        if (o.status === 'Out for Delivery') add(k, '🚚', `Your order #${o.id} is out for delivery.`, 'myorders')
+        if (o.status === 'Completed')
+          add(
+            k,
+            '🎉',
+            `Your order #${o.id} is ${o.fulfillment === 'delivery' ? 'delivered' : 'completed'}. Tell us how it went!`,
+            'myorders'
+          )
+        if (o.status === 'Cancelled') add(k, '🚫', `Your order #${o.id} was cancelled.`, 'myorders')
+      })
+
+    state.appointments
+      .filter((a) => a.customerId === user.id)
+      .forEach((a) => {
+        const k = `a:${a.id}:${a.status}`
+        const when = `${fmtDate(a.date)} at ${a.time}`
+        if (a.status === 'Confirmed')
+          add(k, '✅', `Your appointment for ${a.petName} with ${a.vet} on ${when} is confirmed.`, 'book')
+        if (a.status === 'Completed')
+          add(k, '🐾', `Your appointment for ${a.petName} on ${when} is completed.`, 'book')
+        if (a.status === 'Cancelled')
+          add(k, '🚫', `Your appointment for ${a.petName} on ${when} was cancelled.`, 'book')
+      })
+  } else {
+    // staff and admin
+    state.appointments
+      .filter((a) => a.status === 'Pending')
+      .forEach((a) =>
+        add(
+          `a:${a.id}:Pending`,
+          '📅',
+          `New appointment request: ${a.petName} (${a.service}) with ${a.vet} on ${fmtDate(a.date)} at ${a.time}.`,
+          'appointments'
+        )
+      )
+    state.orders
+      .filter((o) => o.status === 'Pending')
+      .forEach((o) =>
+        add(
+          `o:${o.id}:Pending`,
+          '🛒',
+          `New ${o.fulfillment === 'delivery' ? 'delivery' : 'pickup'} order #${o.id} from ${o.customerName}.`,
+          'orders'
+        )
+      )
+    state.refunds
+      .filter((r) => r.status === 'Pending')
+      .forEach((r) =>
+        add(
+          `r:${r.id}:Pending`,
+          '💸',
+          `Refund request from ${r.customerName} for order #${r.orderId}.`,
+          'refunds'
+        )
+      )
+    state.products
+      .filter((p) => p.stock <= p.reorderLevel)
+      .forEach((p) =>
+        add(
+          `s:${p.id}:${p.stock}`,
+          p.stock === 0 ? '⛔' : '⚠️',
+          p.stock === 0 ? `${p.name} is out of stock.` : `${p.name} is low on stock (${p.stock} left).`,
+          'stock'
+        )
+      )
+    state.feedback.forEach((f) => {
+      const o = state.orders.find((o) => o.id === f.orderId)
+      add(
+        `f:${f.id}`,
+        '⭐',
+        `${o ? o.customerName : 'A customer'} rated order #${f.orderId}: ${f.rating}/5.`,
+        'feedback'
+      )
+    })
+  }
+  return out
+}
+
+export default function Notifications({ user, state, goTo }) {
   const [open, setOpen] = useState(false)
+  const [seen, setSeen] = useState(() => loadSeen(user.id))
   const box = useRef(null)
 
-  const [seen, setSeen] = useState(() => loadSeen(user.id))
-  const markSeen = (ids) =>
-    setSeen((old) => {
-      const next = new Set([...old, ...ids])
-      localStorage.setItem(seenKey(user.id), JSON.stringify([...next]))
-      return next
-    })
+  useEffect(() => {
+    setSeen(loadSeen(user.id))
+  }, [user.id])
 
-  const [hidden, setHidden] = useState(() => loadHidden(user.id))
+  const items = useMemo(() => buildNotifications(user, state), [user, state])
+  const fresh = items.filter((i) => !seen.has(i.key))
+  const list = [...fresh, ...items.filter((i) => seen.has(i.key))].slice(0, 40)
 
-  const remove = (n) => {
-    if (!n.local) return dispatch({ type: 'REMOVE_NOTIFICATION', id: n.id })
-    setHidden((old) => {
-      const next = new Set([...old, n.id])
-      localStorage.setItem(hiddenKey(user.id), JSON.stringify([...next]))
-      return next
-    })
-  }
-
-  const cancels =
-    user.role === 'customer'
-      ? [
-          ...state.appointments
-            .filter((a) => a.customerId === user.id && byClinic(a))
-            .map((a) => ({
-              id: 'cancel-' + a.id,
-              kind: 'appointment',
-              title: 'Appointment cancelled',
-              message: `The clinic ${a.cancelledBy} cancelled your ${a.service} appointment for ${a.petName} on ${fmtDate(a.date)} at ${fmtTime(a.time)}.`,
-            })),
-          ...state.orders
-            .filter((o) => o.customerId === user.id && byClinic(o))
-            .map((o) => ({
-              id: 'cancel-' + o.id,
-              kind: 'order',
-              title: 'Order cancelled',
-              message: `The clinic ${o.cancelledBy} cancelled your order ${o.id} (${peso(o.total)}).`,
-            })),
-        ].map((c) => ({ ...c, read: seen.has(c.id), local: true }))
-      : []
-
-  // the built notices replace the database's cancellation messages, so nothing shows twice
-  const list = [...cancels.filter((c) => !hidden.has(c.id)), ...state.notifications.filter((n) => !(cancels.length && n.title.endsWith(' cancelled')))]
-  const unread = list.filter((n) => !n.read).length
-  // admins and staff both track stock
-  const low = user.role !== 'customer' ? state.products.filter((p) => stockStatus(p) !== 'in') : []
-
-  // close when clicking elsewhere or pressing Esc
+  // close when clicking outside the panel
   useEffect(() => {
     if (!open) return
-    const outside = (e) => !box.current.contains(e.target) && setOpen(false)
-    const esc = (e) => e.key === 'Escape' && setOpen(false)
-    document.addEventListener('mousedown', outside)
-    document.addEventListener('keydown', esc)
-    return () => {
-      document.removeEventListener('mousedown', outside)
-      document.removeEventListener('keydown', esc)
+    const onDown = (e) => {
+      if (box.current && !box.current.contains(e.target)) setOpen(false)
     }
+    document.addEventListener('mousedown', onDown)
+    return () => document.removeEventListener('mousedown', onDown)
   }, [open])
 
-  const visit = (kind) => {
-    setOpen(false)
-    goTo(kind)
+  const markRead = (keys) => {
+    const next = new Set(seen)
+    keys.forEach((k) => next.add(k))
+    setSeen(next)
+    saveSeen(user.id, next)
   }
 
   return (
-    <div className="notif" ref={box}>
-      <button
-        type="button"
-        className="notif-bell"
-        aria-label={`Notifications, ${unread} unread`}
-        aria-expanded={open}
-        onClick={() => setOpen((v) => !v)}
-      >
-        <svg
-          width="22"
-          height="22"
-          viewBox="0 0 24 24"
-          fill="none"
-          stroke="currentColor"
-          strokeWidth="2"
-          strokeLinecap="round"
-          strokeLinejoin="round"
-          aria-hidden="true"
-        >
-          <path d="M18 8a6 6 0 0 0-12 0c0 7-3 9-3 9h18s-3-2-3-9" />
-          <path d="M13.7 21a2 2 0 0 1-3.4 0" />
-        </svg>
-        {unread > 0 && <span className="notif-count">{unread > 9 ? '9+' : unread}</span>}
+    <div className="bell-wrap" ref={box}>
+      <button className="bell" onClick={() => setOpen((o) => !o)} aria-label="Notifications" title="Notifications">
+        🔔
+        {fresh.length > 0 && <span className="bell-count">{fresh.length > 99 ? '99+' : fresh.length}</span>}
       </button>
 
       {open && (
         <div className="notif-panel">
           <div className="notif-head">
             <strong>Notifications</strong>
-            {unread > 0 && (
-              <button
-                type="button"
-                className="link"
-                onClick={() => {
-                  markSeen(cancels.map((c) => c.id))
-                  if (state.notifications.some((n) => !n.read)) dispatch({ type: 'READ_NOTIFICATIONS' })
-                }}
-              >
+            {fresh.length > 0 && (
+              <button className="link small" onClick={() => markRead(items.map((i) => i.key))}>
                 Mark all as read
               </button>
             )}
           </div>
-
-          {low.length > 0 && (
-            <button type="button" className="notif-low" onClick={() => visit('stock')}>
-              <strong>Low stock now ({low.length})</strong>
-              {low.map((p) => (
-                <span key={p.id}>
-                  {p.name}: {p.stock} left
-                </span>
-              ))}
-            </button>
-          )}
-
           {list.length === 0 ? (
-            <p className="empty">No notifications yet.</p>
+            <p className="empty">You're all caught up.</p>
           ) : (
             list.map((n) => (
-              <div className="notif-row" key={n.id}>
-                <button
-                  type="button"
-                  className={`notif-item ${n.read ? '' : 'unread'} ${isCancelled(n) ? 'cancelled' : ''}`}
-                  onClick={() => {
-                    if (n.local) markSeen([n.id])
-                    else if (!n.read) dispatch({ type: 'READ_NOTIFICATIONS', id: n.id })
-                    visit(n.kind)
-                  }}
-                >
-                  <span aria-hidden="true">{isCancelled(n) ? '❌' : isReady(n) ? '🛍️' : ICON[n.kind]}</span>
-                  <span>
-                    <strong>{n.title}</strong>
-                    <span>{n.message}</span>
-                    {n.createdAt && <small className="muted">{fmtDateTime(n.createdAt)}</small>}
-                  </span>
-                </button>
-                <button
-                  type="button"
-                  className="notif-remove"
-                  aria-label={`Remove notification: ${n.title}`}
-                  title="Remove"
-                  onClick={() => remove(n)}
-                >
-                  ×
-                </button>
-              </div>
+              <button
+                key={n.key}
+                className={`notif-item ${seen.has(n.key) ? '' : 'unread'}`}
+                onClick={() => {
+                  markRead([n.key])
+                  setOpen(false)
+                  goTo(n.page)
+                }}
+              >
+                <span className="notif-icon">{n.icon}</span>
+                <span>{n.text}</span>
+              </button>
             ))
           )}
         </div>

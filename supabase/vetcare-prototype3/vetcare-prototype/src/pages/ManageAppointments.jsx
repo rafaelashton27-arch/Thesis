@@ -1,0 +1,81 @@
+import { useState } from 'react'
+import { useStore } from '../store'
+import { fmtDate } from '../utils'
+import { StatusBadge, Empty, PageHeader } from '../components/ui'
+
+const STATUSES = ['Pending', 'Confirmed', 'Completed', 'Cancelled']
+
+export default function ManageAppointments() {
+  const { state, dispatch } = useStore()
+  const [filter, setFilter] = useState('All')
+
+  const rows = state.appointments
+    .filter((a) => filter === 'All' || a.status === filter)
+    .slice()
+    .sort((a, b) => (a.date + a.time).localeCompare(b.date + b.time))
+
+  return (
+    <>
+      <PageHeader title="Appointments" subtitle="Confirm, complete or cancel customer bookings.">
+        <select value={filter} onChange={(e) => setFilter(e.target.value)}>
+          <option>All</option>
+          {STATUSES.map((s) => (
+            <option key={s}>{s}</option>
+          ))}
+        </select>
+      </PageHeader>
+
+      {rows.length === 0 ? (
+        <Empty>No appointments found.</Empty>
+      ) : (
+        <div className="card table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>ID</th>
+                <th>Customer</th>
+                <th>Pet</th>
+                <th>Service</th>
+                <th>Vet</th>
+                <th>Schedule</th>
+                <th>Status</th>
+                <th>Update</th>
+              </tr>
+            </thead>
+            <tbody>
+              {rows.map((a) => (
+                <tr key={a.id}>
+                  <td>{a.id}</td>
+                  <td>{a.customerName}</td>
+                  <td>
+                    {a.petName} <span className="muted">({a.petType})</span>
+                    {a.notes && <div className="small muted">{a.notes}</div>}
+                  </td>
+                  <td>{a.service}</td>
+                  <td>{a.vet}</td>
+                  <td>
+                    {fmtDate(a.date)}
+                    <div className="small muted">{a.time}</div>
+                  </td>
+                  <td>
+                    <StatusBadge status={a.status} />
+                  </td>
+                  <td>
+                    <select
+                      value={a.status}
+                      onChange={(e) => dispatch({ type: 'SET_APPT_STATUS', id: a.id, status: e.target.value })}
+                    >
+                      {STATUSES.map((s) => (
+                        <option key={s}>{s}</option>
+                      ))}
+                    </select>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+    </>
+  )
+}

@@ -12,6 +12,7 @@ import Stock from './pages/Stock'
 import Dashboard from './pages/Dashboard'
 import Vets from './pages/Vets'
 import Users from './pages/Users'
+import Notifications from './components/Notifications'
 
 const NAV = {
   customer: [
@@ -120,9 +121,7 @@ export default function App() {
       <header className="topbar">
         <div className="brand">🐾 VetCare</div>
         <div className="topbar-right">
-          <span className="live" title="Stock updates instantly for everyone">
-            <i /> Live stock
-          </span>
+          <Notifications user={user} state={state} goTo={setPage} />
           <span className="user">
             {user.name} <span className={`role role-${user.role}`}>{user.role}</span>
           </span>
