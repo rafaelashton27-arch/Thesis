@@ -7,10 +7,6 @@ Frontend: React (Vite). Backend: Supabase (PostgreSQL database, authentication, 
 ## One-time Supabase setup
 
 1. **Create the tables.** In Supabase open **SQL Editor → New query**, paste the whole file `supabase/schema.sql`, and click **Run**. Run it only once.
-   Then run these, in this order, each in a new query (all are safe to run again). If you already ran `schema.sql` before, run only these three:
-   1. `supabase/updates.sql` (product categories, the "Other" pet type field, appointment cancellation limit, who cancelled)
-   2. `supabase/validations.sql`
-   3. `supabase/notifications.sql`
 2. **Turn off email confirmation (easier for demos).** Go to **Authentication → Sign In / Providers → Email** and switch **Confirm email** off. Otherwise every new account must click a link in an email first.
 3. **Add your key.** Open **Project Settings → API Keys**, copy the **anon / publishable** key, and paste it into the `.env` file:
 
@@ -20,6 +16,17 @@ Frontend: React (Vite). Backend: Supabase (PostgreSQL database, authentication, 
    ```
 
    Never put the `service_role` key in this project. `.env` is already in `.gitignore`.
+
+## Upgrade 2: vet cards, feedback and refunds
+
+Run `supabase/migration-2-vets-feedback-refunds.sql` **once** in the Supabase SQL Editor (after `schema.sql`). It adds:
+
+- **Vets:** cards on the booking page (name, specialty, schedule). The admin manages them on the **Veterinarians** page.
+- **Feedback:** after an order is **Completed** (delivered or picked up), the customer can rate it 1-5 stars and leave a comment. Staff and admin see it on the **Feedback** page.
+- **Refund requests:** for **delivery** orders that are Completed, the customer can request a refund with a reason. Staff and admin approve or reject it on the **Refunds** page. An approved refund marks the order **Refunded**.
+- **Booked slots:** the booking screen now greys out time slots booked by any customer, not only your own.
+
+Tables across the app also have a header that stays visible while the rows scroll.
 
 ## Run it in VS Code
 
@@ -71,7 +78,6 @@ src/
   supabaseClient.js   connects to Supabase using .env
   store.jsx           login, loading data, actions, realtime updates
   App.jsx             layout and role-based navigation
-  validation.js       input rules used by every form
   components/         Login, shared UI pieces
   pages/              Booking, Shop, MyOrders, ManageAppointments,
                       ManageOrders, Stock, Dashboard, Users

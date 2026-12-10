@@ -1,56 +1,17 @@
 import { useState } from 'react'
 import { useStore } from '../store'
-import { DELIVERY_FEE } from '../data/seed'
-import { peso } from '../utils'
-import { StockBadge, PageHeader, FieldError } from '../components/ui'
-import Modal from '../components/Modal'
-import { useConfirm } from '../components/Confirm'
-import { LIMITS, clean, isValid, contactError, addressError, normalizeContact, formatContact } from '../validation'
+import { CATEGORIES, DELIVERY_FEE } from '../data/seed'
+import { peso, uid } from '../utils'
+import { StockBadge, PageHeader } from '../components/ui'
 
 export default function Shop({ cart, setCart, goToOrders }) {
   const { state, dispatch, user } = useStore()
-  const ask = useConfirm()
   const [category, setCategory] = useState('All')
   const [search, setSearch] = useState('')
   const [checkout, setCheckout] = useState({ fulfillment: 'pickup', address: '', contact: '', payment: 'Pay at store' })
   const [msg, setMsg] = useState(null)
 
-  const [errors, setErrors] = useState({})
-  const [busy, setBusy] = useState(false)
-
-  const setC = (k, v) => {
-    setCheckout((c) => ({ ...c, [k]: v }))
-    setErrors((x) => ({ ...x, [k]: '' }))
-  }
-
-  // format while typing, keeping the cursor after the same digit
-  const typeContact = (e) => {
-    const input = e.target
-    const raw = input.value
-    const caret = input.selectionStart
-    const value = formatContact(raw)
-
-    // block anything that does not start with 09
-    if (value && value !== '0' && !value.startsWith('09')) {
-      input.value = checkout.contact
-      const pos = Math.max(caret - (raw.length - checkout.contact.length), 0)
-      input.setSelectionRange(pos, pos)
-      setErrors((x) => ({ ...x, contact: 'The number must start with 09.' }))
-      return
-    }
-
-    if (caret < raw.length) {
-      let digits = raw.slice(0, caret).replace(/\D/g, '').length
-      let pos = 0
-      while (pos < value.length && digits > 0) if (/\d/.test(value[pos++])) digits--
-      input.value = value
-      input.setSelectionRange(pos, pos)
-    }
-    setC('contact', value)
-  }
-
-  // use the live price, in case the admin changed it after the item was added
-  const priceOf = (i) => state.products.find((p) => p.id === i.productId)?.price ?? i.price
+  const setC = (k, v) => setCheckout((c) => ({ ...c, [k]: v }))
 
   const products = state.products.filter(
     (p) =>
@@ -78,21 +39,16 @@ export default function Shop({ cart, setCart, goToOrders }) {
     )
   }
 
-  const subtotal = cart.reduce((n, i) => n + priceOf(i) * i.qty, 0)
-  const itemCount = cart.reduce((n, i) => n + i.qty, 0)
+  const subtotal = cart.reduce((n, i) => n + i.price * i.qty, 0)
   const fee = checkout.fulfillment === 'delivery' && cart.length ? DELIVERY_FEE : 0
   const total = subtotal + fee
 
   const placeOrder = async () => {
-    if (busy) return
     setMsg(null)
     if (cart.length === 0) return setMsg({ type: 'bad', text: 'Your cart is empty.' })
-    const found = {
-      contact: contactError(checkout.contact),
-      address: checkout.fulfillment === 'delivery' ? addressError(checkout.address) : '',
-    }
-    setErrors(found)
-    if (!isValid(found)) return
+    if (!checkout.contact.trim()) return setMsg({ type: 'bad', text: 'Please enter a contact number.' })
+    if (checkout.fulfillment === 'delivery' && !checkout.address.trim())
+      return setMsg({ type: 'bad', text: 'Please enter a delivery address.' })
 
     // Re-check live stock right before ordering (it may have changed in another tab).
     const short = cart.find((i) => {
@@ -107,28 +63,17 @@ export default function Shop({ cart, setCart, goToOrders }) {
       })
     }
 
-    const ok = await ask({
-      message: `Place this order for ${peso(total)} (${itemCount} item${itemCount === 1 ? '' : 's'}, ${
-        checkout.fulfillment === 'delivery' ? 'delivery' : 'store pickup'
-      })?`,
-      yes: 'Place order',
-      no: 'Go back',
-    })
-    if (!ok) return
-
     // The database re-checks stock and prices and deducts stock in one safe step.
-    setBusy(true)
     const res = await dispatch({
       type: 'PLACE_ORDER',
       order: {
         items: cart,
         fulfillment: checkout.fulfillment,
-        address: checkout.fulfillment === 'delivery' ? clean(checkout.address) : '',
-        contact: normalizeContact(checkout.contact),
+        address: checkout.fulfillment === 'delivery' ? checkout.address.trim() : '',
+        contact: checkout.contact.trim(),
         payment: checkout.payment,
       },
     })
-    setBusy(false)
     if (res.error) return setMsg({ type: 'bad', text: res.error })
     setCart([])
     setCheckout({ fulfillment: 'pickup', address: '', contact: '', payment: 'Pay at store' })
@@ -137,10 +82,10 @@ export default function Shop({ cart, setCart, goToOrders }) {
 
   return (
     <>
-      {/* the heading sits in the product column, so the cart can start at the top of the page */}
+      <PageHeader title="Pet Shop" subtitle="Stock shown here is live. Items are reserved as soon as you place an order." />
+
       <div className="grid shop">
         <div>
-          <PageHeader title="Pet Shop" subtitle="Stock updates as you add to cart. Items are reserved once you place the order." />
           <div className="toolbar">
             <input
               placeholder="Search products..."
@@ -148,7 +93,7 @@ export default function Shop({ cart, setCart, goToOrders }) {
               onChange={(e) => setSearch(e.target.value)}
             />
             <div className="chips">
-              {['All', ...state.categories].map((c) => (
+              {['All', ...CATEGORIES].map((c) => (
                 <button key={c} className={category === c ? 'chip active' : 'chip'} onClick={() => setCategory(c)}>
                   {c}
                 </button>
@@ -166,11 +111,11 @@ export default function Shop({ cart, setCart, goToOrders }) {
                   <div className="muted small">{p.category}</div>
                   <div className="product-row">
                     <strong>{peso(p.price)}</strong>
-                    <StockBadge product={{ ...p, stock: Math.max(left, 0) }} />
+                    <StockBadge product={p} />
                   </div>
-                  <div className="small muted">{Math.max(left, 0)} available</div>
+                  <div className="small muted">{p.stock} available</div>
                   <button className="btn primary small" disabled={left <= 0} onClick={() => add(p)}>
-                    {p.stock === 0 ? 'Out of stock' : left <= 0 ? 'All in your cart' : 'Add to cart'}
+                    {p.stock === 0 ? 'Out of stock' : left <= 0 ? 'Max in cart' : 'Add to cart'}
                   </button>
                 </div>
               )
@@ -180,43 +125,28 @@ export default function Shop({ cart, setCart, goToOrders }) {
         </div>
 
         <aside className="card cart">
-          <div className="cart-head">
-            <h2>Your cart</h2>
-            {cart.length > 0 && (
-              <span className="muted small">
-                {itemCount} item{itemCount === 1 ? '' : 's'}
-              </span>
-            )}
-          </div>
-          {/* only this part scrolls; the cart itself keeps the same size */}
-          <div className="cart-items">
-            {cart.length === 0 ? (
-              <p className="empty">Cart is empty.</p>
-            ) : (
-              <div className="list">
-                {cart.map((i) => (
-                  <div className="list-item" key={i.productId}>
-                    <div>
-                      <div>{i.name}</div>
-                      <div className="small muted">{peso(priceOf(i))} each</div>
-                    </div>
-                    <div className="qty">
-                      <button onClick={() => change(i.productId, -1)}>−</button>
-                      <span>{i.qty}</span>
-                      <button
-                        onClick={() => change(i.productId, 1)}
-                        disabled={i.qty >= (state.products.find((p) => p.id === i.productId)?.stock ?? 0)}
-                      >
-                        +
-                      </button>
-                    </div>
+          <h2>Your cart</h2>
+          {cart.length === 0 ? (
+            <p className="empty">Cart is empty.</p>
+          ) : (
+            <div className="list">
+              {cart.map((i) => (
+                <div className="list-item" key={i.productId}>
+                  <div>
+                    <div>{i.name}</div>
+                    <div className="small muted">{peso(i.price)} each</div>
                   </div>
-                ))}
-              </div>
-            )}
-          </div>
+                  <div className="qty">
+                    <button onClick={() => change(i.productId, -1)}>−</button>
+                    <span>{i.qty}</span>
+                    <button onClick={() => change(i.productId, 1)}>+</button>
+                  </div>
+                </div>
+              ))}
+            </div>
+          )}
 
-          <div className="form cart-checkout">
+          <div className="form">
             <div className="label-text">Receive your order by</div>
             <div className="segmented">
               <button
@@ -238,38 +168,24 @@ export default function Shop({ cart, setCart, goToOrders }) {
             {checkout.fulfillment === 'delivery' && (
               <label>
                 Delivery address
-                <textarea
-                  rows={2}
-                  value={checkout.address}
-                  maxLength={LIMITS.addressMax}
-                  placeholder="House no., street, barangay, city"
-                  onChange={(e) => setC('address', e.target.value)}
-                />
-                <FieldError>{errors.address}</FieldError>
+                <textarea rows={2} value={checkout.address} onChange={(e) => setC('address', e.target.value)} />
               </label>
             )}
             <label>
-              <span className="label-row">
-                Contact number
-                <span className="muted small">{normalizeContact(checkout.contact).length}/11 digits</span>
-              </span>
-              <input
-                type="tel"
-                inputMode="numeric"
-                placeholder="09XX XXX XXXX"
-                value={checkout.contact}
-                onChange={typeContact}
-              />
-              <FieldError>{errors.contact}</FieldError>
+              Contact number
+              <input value={checkout.contact} onChange={(e) => setC('contact', e.target.value)} />
             </label>
-            <div className="pay-row">
-              <span className="label-text">Payment</span>
-              <span>{checkout.payment}</span>
-            </div>
-          </div>
+            <label>
+              Payment
+              <select value={checkout.payment} onChange={(e) => setC('payment', e.target.value)}>
+                {checkout.fulfillment === 'delivery' ? (
+                  <option>Cash on delivery</option>
+                ) : (
+                  <option>Pay at store</option>
+                )}
+              </select>
+            </label>
 
-          {/* always visible: the total and the Place order button */}
-          <div className="cart-footer">
             <div className="totals">
               <div>
                 <span>Subtotal</span>
@@ -286,16 +202,17 @@ export default function Shop({ cart, setCart, goToOrders }) {
             </div>
 
             {msg && (
-              <Modal
-                type={msg.type}
-                onClose={() => setMsg(null)}
-                action={msg.type === 'ok' ? { label: 'View orders', onClick: goToOrders } : undefined}
-              >
-                {msg.text}
-              </Modal>
+              <div className={`alert ${msg.type}`}>
+                {msg.text}{' '}
+                {msg.type === 'ok' && (
+                  <button className="link" onClick={goToOrders}>
+                    View orders
+                  </button>
+                )}
+              </div>
             )}
-            <button className="btn primary" onClick={placeOrder} disabled={busy || cart.length === 0}>
-              {busy ? 'Placing order...' : 'Place order'}
+            <button className="btn primary" onClick={placeOrder}>
+              Place order
             </button>
           </div>
         </aside>

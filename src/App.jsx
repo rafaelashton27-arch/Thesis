@@ -1,23 +1,17 @@
-import { lazy, Suspense, useEffect, useState } from 'react'
+import { useEffect, useState } from 'react'
 import { useStore } from './store'
 import Login from './components/Login'
-import Landing from './components/Landing'
-import Modal from './components/Modal'
-import Notifications from './components/Notifications'
-import { useConfirm } from './components/Confirm'
-import { Brand, NavIcon } from './components/ui'
-import { PageSkeleton } from './components/Skeletons'
-
-// each tab is its own file, downloaded the first time it is opened;
-// its skeleton shows meanwhile (and while the data is still loading after login)
-const Booking = lazy(() => import('./pages/Booking'))
-const Shop = lazy(() => import('./pages/Shop'))
-const MyOrders = lazy(() => import('./pages/MyOrders'))
-const ManageAppointments = lazy(() => import('./pages/ManageAppointments'))
-const ManageOrders = lazy(() => import('./pages/ManageOrders'))
-const Stock = lazy(() => import('./pages/Stock'))
-const Dashboard = lazy(() => import('./pages/Dashboard'))
-const Users = lazy(() => import('./pages/Users'))
+import Booking from './pages/Booking'
+import Shop from './pages/Shop'
+import MyOrders from './pages/MyOrders'
+import ManageAppointments from './pages/ManageAppointments'
+import ManageOrders from './pages/ManageOrders'
+import Refunds from './pages/Refunds'
+import Feedback from './pages/Feedback'
+import Stock from './pages/Stock'
+import Dashboard from './pages/Dashboard'
+import Vets from './pages/Vets'
+import Users from './pages/Users'
 
 const NAV = {
   customer: [
@@ -28,24 +22,27 @@ const NAV = {
   staff: [
     ['appointments', 'Appointments'],
     ['orders', 'Orders'],
+    ['refunds', 'Refunds'],
+    ['feedback', 'Feedback'],
     ['stock', 'Stock'],
   ],
   admin: [
     ['dashboard', 'Dashboard'],
     ['appointments', 'Appointments'],
     ['orders', 'Orders'],
+    ['refunds', 'Refunds'],
+    ['feedback', 'Feedback'],
     ['stock', 'Products & Stock'],
+    ['vets', 'Veterinarians'],
     ['users', 'Users'],
   ],
 }
-
-const pageKey = (userId) => `vetcare-page-${userId}`
 
 function SetupNeeded() {
   return (
     <div className="login-wrap">
       <div className="login-card">
-        <Brand className="login-brand" />
+        <div className="login-brand">🐾 VetCare</div>
         <div className="alert bad">Supabase is not connected yet.</div>
         <ol className="small" style={{ paddingLeft: 18, lineHeight: 1.7 }}>
           <li>
@@ -62,60 +59,32 @@ function SetupNeeded() {
 }
 
 export default function App() {
-  const { user, loading, dataLoading, error, clearError, signOut, isConfigured } = useStore()
+  const { state, user, loading, error, clearError, signOut, isConfigured } = useStore()
   const [page, setPage] = useState(null)
   const [cart, setCart] = useState([])
-  const [auth, setAuth] = useState(null) // null = landing page, 'login' / 'register' = login card
-  const ask = useConfirm()
 
-  // After a login, reload or role change: reopen the last page this user had open in this tab,
-  // if their role can still see it; otherwise land on the role's first page.
+  // Land on the first page of the role whenever someone logs in or their role changes.
   useEffect(() => {
-    if (!user) return setPage(null)
-    const saved = sessionStorage.getItem(pageKey(user.id))
-    setPage(NAV[user.role].some(([key]) => key === saved) ? saved : NAV[user.role][0][0])
+    setPage(user ? NAV[user.role][0][0] : null)
   }, [user?.id, user?.role])
 
-  // remember the open page (per user, per browser tab) so a reload stays on it
-  useEffect(() => {
-    if (user && page) sessionStorage.setItem(pageKey(user.id), page)
-  }, [user?.id, page])
-
   if (!isConfigured) return <SetupNeeded />
-  if (loading) return <div className="login-wrap"><p className="muted">Loading...</p></div>
-  if (!user) {
-    return auth ? (
-      <Login initialMode={auth} onBack={() => setAuth(null)} />
-    ) : (
-      <Landing onLogin={() => setAuth('login')} onSignup={() => setAuth('register')} />
+  if (loading)
+    return (
+      <div className="login-wrap">
+        <p className="muted">Loading...</p>
+      </div>
     )
-  }
+  if (!user) return <Login />
 
-  const logout = async () => {
-    const items = cart.reduce((n, i) => n + i.qty, 0)
-    const ok = await ask({
-      message: items
-        ? `Log out? The ${items} item${items === 1 ? '' : 's'} in your cart will be removed.`
-        : 'Log out of VetCare?',
-      yes: 'Log out',
-      no: 'Stay logged in',
-    })
-    if (!ok) return
+  const logout = () => {
     setCart([])
     signOut()
   }
 
   const nav = NAV[user.role]
   const current = nav.some(([key]) => key === page) ? page : nav[0][0]
-
-  // which page a notification opens, per role
-  const openNotification = (kind) => {
-    const pages =
-      user.role === 'customer'
-        ? { appointment: 'book', order: 'myorders' }
-        : { appointment: 'appointments', order: 'orders', stock: 'stock' }
-    if (pages[kind]) setPage(pages[kind])
-  }
+  const pendingRefunds = state.refunds.filter((r) => r.status === 'Pending').length
 
   const renderPage = () => {
     switch (current) {
@@ -129,10 +98,16 @@ export default function App() {
         return <ManageAppointments />
       case 'orders':
         return <ManageOrders />
+      case 'refunds':
+        return <Refunds />
+      case 'feedback':
+        return <Feedback />
       case 'stock':
         return <Stock />
       case 'dashboard':
         return <Dashboard goTo={setPage} />
+      case 'vets':
+        return <Vets />
       case 'users':
         return <Users />
       default:
@@ -143,9 +118,11 @@ export default function App() {
   return (
     <div className="app">
       <header className="topbar">
-        <Brand />
+        <div className="brand">🐾 VetCare</div>
         <div className="topbar-right">
-          <Notifications goTo={openNotification} />
+          <span className="live" title="Stock updates instantly for everyone">
+            <i /> Live stock
+          </span>
           <span className="user">
             {user.name} <span className={`role role-${user.role}`}>{user.role}</span>
           </span>
@@ -159,28 +136,24 @@ export default function App() {
         <nav className="sidebar">
           {nav.map(([key, label]) => (
             <button key={key} className={current === key ? 'active' : ''} onClick={() => setPage(key)}>
-              <NavIcon name={key} />
-              <span>{label}</span>
+              {label}
               {key === 'shop' && cart.length > 0 && (
                 <span className="count">{cart.reduce((n, i) => n + i.qty, 0)}</span>
               )}
+              {key === 'refunds' && pendingRefunds > 0 && <span className="count">{pendingRefunds}</span>}
             </button>
           ))}
         </nav>
         <main className="content">
           {error && (
-            <Modal type="bad" onClose={clearError}>
-              {error}
-            </Modal>
+            <div className="alert bad" style={{ marginBottom: 16 }}>
+              {error}{' '}
+              <button className="link" onClick={clearError}>
+                Dismiss
+              </button>
+            </div>
           )}
-          {/* key: a tab opened for the first time shows its own skeleton, not the previous tab */}
-          {dataLoading ? (
-            <PageSkeleton page={current} role={user.role} />
-          ) : (
-            <Suspense key={current} fallback={<PageSkeleton page={current} role={user.role} />}>
-              {renderPage()}
-            </Suspense>
-          )}
+          {renderPage()}
         </main>
       </div>
     </div>

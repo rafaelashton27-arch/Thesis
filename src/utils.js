@@ -16,12 +16,6 @@ export const todayISO = () => dateISO(0)
 export const fmtDate = (iso) =>
   new Date(iso + 'T00:00:00').toLocaleDateString('en-PH', { month: 'short', day: 'numeric', year: 'numeric' })
 
-// '13:00' -> '1:00 PM' (the database keeps the 24-hour value)
-export const fmtTime = (hhmm) => {
-  const [h, m] = hhmm.split(':')
-  return `${h % 12 || 12}:${m} ${h < 12 ? 'AM' : 'PM'}`
-}
-
 export const fmtDateTime = (iso) =>
   new Date(iso).toLocaleString('en-PH', { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })
 

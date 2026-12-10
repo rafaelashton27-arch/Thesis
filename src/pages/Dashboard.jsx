@@ -12,6 +12,10 @@ export default function Dashboard({ goTo }) {
   const revenue = state.orders.filter((o) => o.status === 'Completed').reduce((n, o) => n + o.total, 0)
   const lowStock = state.products.filter((p) => stockStatus(p) !== 'in')
   const customers = state.users.filter((u) => u.role === 'customer').length
+  const refundsPending = state.refunds.filter((r) => r.status === 'Pending').length
+  const avgRating = state.feedback.length
+    ? (state.feedback.reduce((n, f) => n + f.rating, 0) / state.feedback.length).toFixed(1)
+    : '-'
 
   return (
     <>
@@ -24,6 +28,8 @@ export default function Dashboard({ goTo }) {
         <Stat label="Low / out of stock" value={lowStock.length} tone={lowStock.length ? 'bad' : ''} />
         <Stat label="Completed sales" value={peso(revenue)} />
         <Stat label="Registered customers" value={customers} />
+        <Stat label="Refund requests pending" value={refundsPending} tone={refundsPending ? 'warn' : ''} />
+        <Stat label="Average order rating" value={avgRating} />
       </div>
 
       <div className="grid two">
@@ -38,16 +44,12 @@ export default function Dashboard({ goTo }) {
             <p className="empty">All products are above their reorder level.</p>
           ) : (
             <div className="list">
-              <div className="list-item restock-row list-head">
-                <span>Product</span>
-                <span>Left</span>
-                <span>Reorder at</span>
-              </div>
               {lowStock.map((p) => (
-                <div className="list-item restock-row" key={p.id}>
+                <div className="list-item" key={p.id}>
                   <span>{p.name}</span>
-                  <strong className={p.stock === 0 ? 'text-bad' : 'text-warn'}>{p.stock}</strong>
-                  <span className="muted">{p.reorderLevel}</span>
+                  <span>
+                    <strong>{p.stock}</strong> left <span className="muted small">(reorder at {p.reorderLevel})</span>
+                  </span>
                 </div>
               ))}
             </div>
@@ -66,14 +68,13 @@ export default function Dashboard({ goTo }) {
           ) : (
             <div className="list">
               {state.orders.slice(0, 5).map((o) => (
-                <div className="list-item order-row" key={o.id}>
+                <div className="list-item" key={o.id}>
                   <div>
-                    <strong>{o.id}</strong>
+                    <strong>{o.id}</strong> <span className="muted small">{o.customerName}</span>
                     <div className="small muted">
-                      {o.customerName} · {o.fulfillment === 'delivery' ? 'Delivery' : 'Pickup'}
+                      {o.fulfillment === 'delivery' ? 'Delivery' : 'Pickup'} · {peso(o.total)}
                     </div>
                   </div>
-                  <strong className="order-total">{peso(o.total)}</strong>
                   <StatusBadge status={o.status} />
                 </div>
               ))}
