@@ -756,3 +756,10 @@ td .stars button { font-size: 1.05rem; }
 .note { background: var(--bg); border-radius: 8px; padding: 8px 10px; font-size: 0.88rem; margin-top: 6px; }
 .refund-reason, .feedback-comment { min-width: 180px; max-width: 320px; }
 .refund-action { min-width: 230px; }
+
+/* orders: one "Mark as" button per row for the next step */
+.order-steps { display: grid; gap: 4px; min-width: 210px; }
+.order-steps .row { flex-wrap: nowrap; gap: 6px; }
+/* refunds: what staff checked before approving */
+.refund-action { min-width: 260px; }
+.refund-check { padding: 6px 8px; border-radius: 8px; background: var(--ok-bg, rgba(22, 163, 74, 0.08)); }

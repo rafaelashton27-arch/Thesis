@@ -69,6 +69,12 @@ const mapRefund = (r) => ({
   amount: Number(r.amount),
   status: r.status,
   staffNote: r.staff_note || '',
+  // what went wrong, and how staff checked it (supabase/migration-3-refund-checks-order-steps.sql)
+  issueType: r.issue_type || 'Other',
+  verification: r.verification || null,
+  verificationNote: r.verification_note || '',
+  verifiedAt: r.verified_at || null,
+  verifiedBy: r.verified_by || '',
   createdAt: r.created_at,
   resolvedAt: r.resolved_at,
 })
@@ -112,7 +118,7 @@ const EMPTY = {
 // Actions whose pages show their own error message (no top banner needed).
 const HANDLED_BY_PAGE = new Set(['BOOK', 'PLACE_ORDER', 'SAVE_PRODUCT', 'ADD_USER', 'ADD_CATEGORY', 'RENAME_CATEGORY', 'DELETE_CATEGORY',
   'SAVE_VET', 'DELETE_VET', 'RESIGN_VET', 'REHIRE_VET', 'RESCHEDULE_APPT', 'REQUEST_RESCHEDULE', 'DECIDE_RESCHEDULE', 'SAVE_SERVICE', 'DELETE_SERVICE', 'SAVE_SLOT', 'DELETE_SLOT',
-  'SUBMIT_FEEDBACK', 'REQUEST_REFUND', 'RESOLVE_REFUND'])
+  'SUBMIT_FEEDBACK', 'REQUEST_REFUND', 'VERIFY_REFUND', 'RESOLVE_REFUND'])
 
 const DEACTIVATED = 'Your account has been deactivated. Please contact the clinic.'
 const EMAIL_TAKEN = 'That email is already registered.'
@@ -457,8 +463,18 @@ export function StoreProvider({ children }) {
         // feedback and refunds for completed orders (supabase/migration-2-vets-feedback-refunds.sql)
         case 'SUBMIT_FEEDBACK':
           return rpc('submit_feedback', { p_order_id: a.orderId, p_rating: a.rating, p_comment: a.comment || '' })
-        case 'REQUEST_REFUND':
-          return rpc('request_refund', { p_order_id: a.orderId, p_reason: a.reason })
+        case 'REQUEST_REFUND': {
+          const res = await rpc('request_refund', { p_order_id: a.orderId, p_reason: a.reason, p_issue: a.issue })
+          return /could not find the function|does not exist/i.test(res.error || '')
+            ? { error: 'Refunds need an update first: run supabase/migration-3-refund-checks-order-steps.sql in Supabase.' }
+            : res
+        }
+        case 'VERIFY_REFUND': {
+          const res = await rpc('verify_refund', { p_id: a.id, p_method: a.method, p_note: a.note })
+          return /could not find the function|does not exist/i.test(res.error || '')
+            ? { error: 'Run supabase/migration-3-refund-checks-order-steps.sql in Supabase first.' }
+            : res
+        }
         case 'RESOLVE_REFUND':
           return rpc('resolve_refund', { p_id: a.id, p_status: a.status, p_note: a.note || '' })
         case 'REMOVE_NOTIFICATION': {

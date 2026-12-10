@@ -8,6 +8,7 @@ import Stars from '../components/Stars'
 const COMMENT_MAX = 300
 const REASON_MIN = 5
 const REASON_MAX = 300
+const ISSUE_TYPES = ['Damaged', 'Missing item', 'Wrong item', 'Expired', 'Other']
 
 // Rate a completed order (delivered or picked up). Once sent it shows read-only.
 function FeedbackBox({ order, feedback }) {
@@ -73,6 +74,7 @@ function RefundBox({ order, refund }) {
   const { dispatch } = useStore()
   const ask = useConfirm()
   const [open, setOpen] = useState(false)
+  const [issue, setIssue] = useState('')
   const [reason, setReason] = useState('')
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
@@ -83,7 +85,16 @@ function RefundBox({ order, refund }) {
         <div className="label-text">
           Refund request <StatusBadge status={refund.status} />
         </div>
-        <div className="small muted">Reason: {refund.reason}</div>
+        <div className="small muted">
+          {refund.issueType}: {refund.reason}
+        </div>
+        {refund.status === 'Pending' && (
+          <div className="small muted">
+            {refund.verification
+              ? `Checked by the clinic (${refund.verification.toLowerCase()}). Waiting for the final decision.`
+              : 'The clinic will check the item or your proof before deciding. Keep the item and any photos ready.'}
+          </div>
+        )}
         {refund.staffNote && <div className="note">Clinic reply: {refund.staffNote}</div>}
       </div>
     )
@@ -92,17 +103,18 @@ function RefundBox({ order, refund }) {
   const submit = async (e) => {
     e.preventDefault()
     const r = reason.trim()
+    if (!issue) return setError('Choose what was wrong with the order.')
     if (r.length < REASON_MIN) return setError('Explain why you want a refund (at least 5 characters).')
     if (r.length > REASON_MAX) return setError(`Keep the reason under ${REASON_MAX} characters.`)
     setError('')
     const ok = await ask({
-      message: `Request a refund of ${peso(order.total)} for order ${order.id}?`,
+      message: `Request a refund of ${peso(order.total)} for order ${order.id}? The clinic will ask to see the item or proof of the problem before approving it.`,
       yes: 'Request refund',
       no: 'Keep editing',
     })
     if (!ok) return
     setBusy(true)
-    const res = await dispatch({ type: 'REQUEST_REFUND', orderId: order.id, reason: r })
+    const res = await dispatch({ type: 'REQUEST_REFUND', orderId: order.id, issue, reason: r })
     setBusy(false)
     if (res.error) setError(res.error)
   }
@@ -120,12 +132,27 @@ function RefundBox({ order, refund }) {
   return (
     <form className="order-extra form" onSubmit={submit} noValidate>
       <label>
-        Why do you want a refund? ({peso(order.total)})
+        What was wrong?
+        <select
+          value={issue}
+          onChange={(e) => {
+            setIssue(e.target.value)
+            setError('')
+          }}
+        >
+          <option value="">Choose one</option>
+          {ISSUE_TYPES.map((t) => (
+            <option key={t}>{t}</option>
+          ))}
+        </select>
+      </label>
+      <label>
+        Describe the problem ({peso(order.total)})
         <textarea
           rows={2}
           autoFocus
           maxLength={REASON_MAX}
-          placeholder="Example: item arrived damaged, wrong item, missing item"
+          placeholder="Example: the bag was torn and food spilled; I have photos"
           value={reason}
           onChange={(e) => {
             setReason(e.target.value)
@@ -144,6 +171,7 @@ function RefundBox({ order, refund }) {
           disabled={busy}
           onClick={() => {
             setOpen(false)
+            setIssue('')
             setError('')
           }}
         >
