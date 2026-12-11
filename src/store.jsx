@@ -27,6 +27,7 @@ const mapAppointment = (a) => ({
   notes: a.notes,
   status: a.status,
   cancelledBy: a.cancelled_by || '',
+  petId: a.pet_id || null, // the pet's vet card (supabase/migration-4-pet-vet-cards.sql)
   createdAt: a.created_at,
 })
 const mapOrder = (o) => ({
@@ -78,6 +79,37 @@ const mapRefund = (r) => ({
   createdAt: r.created_at,
   resolvedAt: r.resolved_at,
 })
+// pet vet cards and what the vet recorded on them (supabase/migration-4-pet-vet-cards.sql)
+const mapPet = (p) => ({
+  id: p.id,
+  customerId: p.customer_id,
+  name: p.name,
+  species: p.species,
+  speciesOther: p.species_other || '',
+  breed: p.breed || '',
+  sex: p.sex || 'Unknown',
+  color: p.color || '',
+  birthDate: p.birth_date || '',
+  weight: p.weight_kg == null ? null : Number(p.weight_kg),
+  microchip: p.microchip_no || '',
+  allergies: p.allergies || '',
+  conditions: p.conditions || '',
+  createdAt: p.created_at,
+})
+const mapPetRecord = (r) => ({
+  id: r.id,
+  petId: r.pet_id,
+  appointmentId: r.appointment_id || null,
+  kind: r.kind,
+  title: r.title,
+  givenOn: r.given_on,
+  validUntil: r.valid_until || '',
+  weight: r.weight_kg == null ? null : Number(r.weight_kg),
+  notes: r.notes || '',
+  vet: r.vet || '',
+  recordedBy: r.recorded_by || '',
+  createdAt: r.created_at,
+})
 // specialty and bio come from supabase/migration-2-vets-feedback-refunds.sql; blank until it has been run
 const mapVet = (v) => ({
   id: v.id,
@@ -113,12 +145,15 @@ const EMPTY = {
   requests: [],
   feedback: [],
   refunds: [],
+  pets: [],
+  petRecords: [],
 }
 
 // Actions whose pages show their own error message (no top banner needed).
 const HANDLED_BY_PAGE = new Set(['BOOK', 'PLACE_ORDER', 'SAVE_PRODUCT', 'ADD_USER', 'ADD_CATEGORY', 'RENAME_CATEGORY', 'DELETE_CATEGORY',
   'SAVE_VET', 'DELETE_VET', 'RESIGN_VET', 'REHIRE_VET', 'RESCHEDULE_APPT', 'REQUEST_RESCHEDULE', 'DECIDE_RESCHEDULE', 'SAVE_SERVICE', 'DELETE_SERVICE', 'SAVE_SLOT', 'DELETE_SLOT',
-  'SUBMIT_FEEDBACK', 'REQUEST_REFUND', 'VERIFY_REFUND', 'RESOLVE_REFUND'])
+  'SUBMIT_FEEDBACK', 'REQUEST_REFUND', 'VERIFY_REFUND', 'RESOLVE_REFUND',
+  'SAVE_PET', 'ADD_PET_RECORD', 'DELETE_PET_RECORD'])
 
 const DEACTIVATED = 'Your account has been deactivated. Please contact the clinic.'
 const EMAIL_TAKEN = 'That email is already registered.'
@@ -146,7 +181,7 @@ export function StoreProvider({ children }) {
 
   // ---------- load everything the current user is allowed to see ----------
   const refetch = useCallback(async () => {
-    const [p, a, o, u, n, c, v, s, t, rq, fb, rf] = await Promise.all([
+    const [p, a, o, u, n, c, v, s, t, rq, fb, rf, pt, pr] = await Promise.all([
       supabase.from('products').select('*').order('name'),
       supabase.from('appointments').select('*').order('created_at', { ascending: false }),
       supabase.from('orders').select('*, order_items(*)').order('created_at', { ascending: false }),
@@ -159,9 +194,13 @@ export function StoreProvider({ children }) {
       supabase.from('reschedule_requests').select('*').order('created_at', { ascending: false }),
       supabase.from('order_feedback').select('*').order('created_at', { ascending: false }),
       supabase.from('refund_requests').select('*').order('created_at', { ascending: false }),
+      supabase.from('pets').select('*').order('name'),
+      supabase.from('pet_records').select('*').order('given_on', { ascending: false }),
     ])
     if (fb.error || rf.error)
       console.warn('Feedback / refunds not loaded (run supabase/migration-2-vets-feedback-refunds.sql):', (fb.error || rf.error).message)
+    if (pt.error || pr.error)
+      console.warn('Pet vet cards not loaded (run supabase/migration-4-pet-vet-cards.sql):', (pt.error || pr.error).message)
     if (n.error) console.warn('Notifications not loaded (run supabase/notifications.sql):', n.error.message)
     const err = p.error || a.error || o.error || u.error
     if (err) {
@@ -195,6 +234,9 @@ export function StoreProvider({ children }) {
       // empty until supabase/migration-2-vets-feedback-refunds.sql has been run
       feedback: (fb.data || []).map(mapFeedback),
       refunds: (rf.data || []).map(mapRefund),
+      // empty until supabase/migration-4-pet-vet-cards.sql has been run
+      pets: (pt.data || []).map(mapPet),
+      petRecords: (pr.data || []).map(mapPetRecord),
     })
   }, [])
 
@@ -261,7 +303,7 @@ export function StoreProvider({ children }) {
       timer.current = setTimeout(refetch, 250)
     }
     const channel = supabase.channel('vetcare-live')
-    for (const table of ['products', 'appointments', 'orders', 'order_items', 'profiles', 'categories', 'vets', 'services', 'time_slots', 'reschedule_requests', 'order_feedback', 'refund_requests']) {
+    for (const table of ['products', 'appointments', 'orders', 'order_items', 'profiles', 'categories', 'vets', 'services', 'time_slots', 'reschedule_requests', 'order_feedback', 'refund_requests', 'pets', 'pet_records']) {
       channel.on('postgres_changes', { event: '*', schema: 'public', table }, schedule)
     }
     // customers cannot see each other's appointments, so a signal (no personal data) is sent instead
@@ -477,6 +519,44 @@ export function StoreProvider({ children }) {
         }
         case 'RESOLVE_REFUND':
           return rpc('resolve_refund', { p_id: a.id, p_status: a.status, p_note: a.note || '' })
+        // pet vet cards: owners keep the pet details, staff record vaccines and visits (supabase/migration-4-pet-vet-cards.sql)
+        case 'SAVE_PET':
+        case 'ADD_PET_RECORD':
+        case 'DELETE_PET_RECORD': {
+          const p = a.pet || {}
+          const r = a.record || {}
+          const res =
+            a.type === 'SAVE_PET'
+              ? await rpc('save_pet', {
+                  p_id: p.id || null,
+                  p_name: p.name,
+                  p_species: p.species,
+                  p_species_other: p.speciesOther || '',
+                  p_breed: p.breed || '',
+                  p_sex: p.sex,
+                  p_color: p.color || '',
+                  p_birth: p.birthDate || null,
+                  p_weight: p.weight === '' || p.weight == null ? null : Number(p.weight),
+                  p_microchip: p.microchip || '',
+                  p_allergies: p.allergies || '',
+                  p_conditions: p.conditions || '',
+                })
+              : a.type === 'ADD_PET_RECORD'
+                ? await rpc('add_pet_record', {
+                    p_pet_id: r.petId,
+                    p_appt_id: r.appointmentId || null,
+                    p_kind: r.kind,
+                    p_title: r.title,
+                    p_given_on: r.givenOn,
+                    p_valid_until: r.validUntil || null,
+                    p_weight: r.weight === '' || r.weight == null ? null : Number(r.weight),
+                    p_notes: r.notes || '',
+                  })
+                : await rpc('delete_pet_record', { p_id: a.id })
+          return /could not find the function|does not exist|schema cache/i.test(res.error || '')
+            ? { error: 'Pet vet cards need an update first: run supabase/migration-4-pet-vet-cards.sql in Supabase.' }
+            : res
+        }
         case 'REMOVE_NOTIFICATION': {
           const { error: e } = await supabase.from('notifications').delete().eq('id', a.id)
           if (!e) return {}

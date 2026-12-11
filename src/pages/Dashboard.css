@@ -1,0 +1,17 @@
+/* Feedback ratings panel on the admin dashboard */
+.ratings-panel + .grid.two { align-items: stretch; }
+.ratings-body { display: grid; grid-template-columns: 150px minmax(220px, 1fr) minmax(240px, 1.2fr); gap: 24px; align-items: start; }
+.ratings-score { text-align: center; }
+.ratings-avg { font-size: 3rem; font-weight: 800; line-height: 1; color: var(--primary-dark); margin-bottom: 6px; }
+.ratings-bars { display: grid; gap: 6px; }
+.ratings-bar-row { display: grid; grid-template-columns: 34px 1fr 28px; gap: 8px; align-items: center; }
+.ratings-bar-row span:last-child { text-align: right; }
+.ratings-bar { height: 8px; border-radius: 6px; background: var(--line); overflow: hidden; }
+.ratings-bar div { height: 100%; background: var(--primary); border-radius: 6px; }
+.ratings-recent { display: grid; gap: 10px; }
+.ratings-recent p { margin: 0; }
+.ratings-comment { padding-bottom: 10px; border-bottom: 1px solid var(--line); }
+.ratings-comment:last-child { border-bottom: 0; padding-bottom: 0; }
+@media (max-width: 800px) {
+  .ratings-body { grid-template-columns: 1fr; }
+}

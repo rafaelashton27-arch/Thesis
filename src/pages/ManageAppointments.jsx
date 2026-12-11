@@ -8,6 +8,7 @@ import { nextApptStatuses, apptStarted, apptOngoing } from '../validation'
 import Modal from '../components/Modal'
 import ClinicListModal from '../components/ClinicLists'
 import RescheduleModal from '../components/Reschedule'
+import PetCard from '../components/PetCard'
 
 const STATUSES = ['Pending', 'Confirmed', 'Completed', 'Cancelled']
 
@@ -22,6 +23,7 @@ export default function ManageAppointments() {
   const [moving, setMoving] = useState(null) // the appointment being rescheduled
   const [declining, setDeclining] = useState(null) // { req, appt, note, error } while the decline pop-up is open
   const [deciding, setDeciding] = useState(false)
+  const [cardFor, setCardFor] = useState(null) // the appointment whose pet's vet card is open
   const ask = useConfirm()
   const [filter, setFilter] = useState('All')
   const [search, setSearch] = useState('')
@@ -180,6 +182,14 @@ export default function ManageAppointments() {
           }}
         />
       )}
+      {cardFor && (() => {
+        const pet = state.pets.find((p) => p.id === cardFor.petId)
+        return pet ? (
+          <FormModal title={`${pet.name}'s vet card`} onClose={() => setCardFor(null)}>
+            <PetCard pet={pet} canRecord={canManage} focusAppt={cardFor.id} />
+          </FormModal>
+        ) : null
+      })()}
       {managing && <ClinicListModal kind={managing} onClose={() => setManaging(null)} onDone={setMsg} />}
       {msg && (
         <Modal type={msg.type || 'ok'} onClose={() => setMsg('')}>
@@ -212,6 +222,13 @@ export default function ManageAppointments() {
                   <td>
                     {a.petName} <span className="muted">({a.petTypeOther ? `Other: ${a.petTypeOther}` : a.petType})</span>
                     {a.notes && <div className="small muted">{a.notes}</div>}
+                    {state.pets.some((p) => p.id === a.petId) && (
+                      <div>
+                        <button className="btn small" onClick={() => setCardFor(a)}>
+                          Vet card
+                        </button>
+                      </div>
+                    )}
                   </td>
                   <td>{a.service}</td>
                   <td>
