@@ -1,0 +1,73 @@
+/* Pet vet card: pet details, vaccines and visit history (see PetCard.jsx) */
+dialog.form-modal:has(.petcard) { width: min(860px, calc(100vw - 32px)); }
+dialog.form-modal:has(.pet-form) { width: min(520px, calc(100vw - 32px)); }
+
+.petcard { border: 1px solid var(--line); border-radius: var(--radius); background: var(--card); overflow: hidden; }
+.pc-head {
+  display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap;
+  padding: 16px 20px; color: #fff; background: linear-gradient(110deg, var(--primary-dark), var(--primary));
+}
+.pc-head h2 { margin: 0; font-size: 1.25rem; color: #fff; }
+.pc-clinic { font-size: 0.75rem; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; opacity: 0.85; }
+.pc-id { font-size: 0.82rem; text-align: right; }
+.pc-id strong { display: block; font-size: 1rem; letter-spacing: 0.06em; }
+
+.pc-section { padding: 16px 20px; border-top: 1px solid var(--line); }
+.pc-section:first-of-type { border-top: 0; }
+.pc-title {
+  display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap;
+  margin: 0 0 12px; font-size: 0.78rem; font-weight: 800; letter-spacing: 0.06em; text-transform: uppercase; color: var(--primary-dark);
+}
+
+.pc-info { display: flex; gap: 20px; align-items: flex-start; }
+.pc-avatar {
+  flex: none; width: 96px; height: 96px; border-radius: 50%; display: grid; place-items: center;
+  font-size: 3rem; background: var(--info-bg); border: 3px solid var(--primary);
+}
+.pc-avatar svg { width: 46px; height: 46px; color: var(--primary-dark); }
+.pc-grid { margin: 0; flex: 1; display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 10px 20px; }
+.pc-grid div { min-width: 0; }
+.pc-grid dt { font-size: 0.72rem; font-weight: 700; letter-spacing: 0.05em; text-transform: uppercase; color: var(--muted); }
+.pc-grid dd { margin: 2px 0 0; font-weight: 600; overflow-wrap: anywhere; }
+.pc-grid .wide { grid-column: 1 / -1; }
+.pc-pet-name { font-size: 1.35rem; font-weight: 800; }
+
+.pc-vaccines { display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 10px; }
+.pc-vaccine { border: 1px solid var(--line); border-radius: 10px; padding: 10px 12px; display: flex; justify-content: space-between; gap: 8px; align-items: center; }
+.pc-vaccine strong { display: block; }
+.pc-vaccine.ok { border-left: 4px solid var(--ok); }
+.pc-vaccine.warn { border-left: 4px solid var(--warn); }
+.pc-vaccine.bad { border-left: 4px solid var(--bad); }
+.pc-vaccine.none { border-left: 4px solid var(--line-strong); }
+.pc-verified { margin: 10px 0 0; font-size: 0.8rem; color: var(--ok); font-weight: 600; }
+
+.pc-visit { border: 1px solid var(--line); border-radius: 10px; padding: 10px 12px; margin-bottom: 10px; }
+.pc-visit.focus { border-color: var(--primary); box-shadow: var(--ring); }
+.pc-visit-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 10px; flex-wrap: wrap; }
+.pc-records { list-style: none; margin: 8px 0 0; padding: 0; display: grid; gap: 6px; }
+.pc-records li { display: flex; justify-content: space-between; gap: 10px; align-items: flex-start; padding: 6px 8px; background: var(--head-bg); border-radius: 8px; }
+.pc-kind { display: inline-block; margin-right: 6px; padding: 1px 7px; border-radius: 8px; background: var(--info-bg); color: var(--info); font-size: 0.72rem; font-weight: 700; }
+.pc-link { background: none; border: 0; padding: 0; color: var(--bad); cursor: pointer; font: inherit; font-size: 0.8rem; }
+.pc-link:hover { text-decoration: underline; }
+.pc-actions { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+
+.pet-tabs { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 16px; }
+.pet-tab {
+  display: flex; align-items: center; gap: 8px; padding: 8px 14px; border: 1px solid var(--line); border-radius: 999px;
+  background: #fff; cursor: pointer; font: inherit; font-weight: 600;
+}
+.pet-tab.active { background: var(--primary); border-color: var(--primary); color: #fff; }
+
+@media (max-width: 640px) {
+  .pc-info { flex-direction: column; align-items: center; }
+  .pc-grid { width: 100%; }
+}
+
+/* print / save as PDF: only the card */
+@media print {
+  body * { visibility: hidden; }
+  .petcard, .petcard * { visibility: visible; }
+  .petcard { position: absolute; left: 0; top: 0; width: 100%; border: 0; }
+  .pc-actions, .pc-link { display: none !important; }
+  .pc-head { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+}

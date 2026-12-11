@@ -13,6 +13,7 @@ import { PageSkeleton } from './components/Skeletons'
 const Booking = lazy(() => import('./pages/Booking'))
 const Shop = lazy(() => import('./pages/Shop'))
 const MyOrders = lazy(() => import('./pages/MyOrders'))
+const Pets = lazy(() => import('./pages/Pets'))
 const ManageAppointments = lazy(() => import('./pages/ManageAppointments'))
 const ManageOrders = lazy(() => import('./pages/ManageOrders'))
 const Refunds = lazy(() => import('./pages/Refunds'))
@@ -26,6 +27,7 @@ const NAV = {
     ['book', 'Book Appointment'],
     ['shop', 'Pet Shop'],
     ['myorders', 'My Orders'],
+    ['pets', 'My Pets'],
   ],
   staff: [
     ['appointments', 'Appointments'],
@@ -131,6 +133,8 @@ export default function App() {
         return <Shop cart={cart} setCart={setCart} goToOrders={() => setPage('myorders')} />
       case 'myorders':
         return <MyOrders />
+      case 'pets':
+        return <Pets />
       case 'appointments':
         return <ManageAppointments />
       case 'orders':
